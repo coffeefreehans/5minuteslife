@@ -17,6 +17,7 @@ import {
   WorldDotMap,
   exportBirthCardPng,
 } from './visuals';
+import { useI18n } from '../i18n';
 
 interface BirthCertificateProps {
   life: LifeState;
@@ -29,6 +30,7 @@ interface BirthCertificateProps {
   onRollComplete: () => void;
   onBeginLife: () => void;
   onBack: () => void;
+  onOpenLanguage?: () => void;
 }
 
 const REGION_NAMES: Record<RegionCode, string> = {
@@ -60,7 +62,9 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
   onRollComplete,
   onBeginLife,
   onBack,
+  onOpenLanguage,
 }) => {
+  const { t, meta, tCountry } = useI18n();
   const [rollIndex, setRollIndex] = useState(0);
   const [rollStep, setRollStep] = useState(0);
   const [exportState, setExportState] = useState<'idle' | 'busy' | 'done' | 'error'>('idle');
@@ -128,23 +132,23 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
     return (
       <main className="lottery-stage" aria-live="polite" aria-label="正在翻开新的人生扉页">
         <span className="tag tag--pine">
-          正在全球 177 国中落笔 · {String(rollStep).padStart(2, '0')} / 14
+          {t('birth.rollingTitle')} · {String(rollStep).padStart(2, '0')} / 14
         </span>
         <div className="lottery-reel">
           <div className="lottery-country-name">
             {preview.flag ? `${preview.flag} ` : ''}
-            {preview.name}
+            {tCountry(preview)}
           </div>
           <div style={{ marginTop: 6, fontSize: '0.84rem', color: 'var(--muted)' }}>
-            {REGION_NAMES[preview.p]} · 预期寿命 {preview.le.toFixed(1)} 岁
+            {REGION_NAMES[preview.p]} · {t('birth.lifeExpectancy')} {preview.le.toFixed(1)}{t('timeline.ageSuffix')}
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <button type="button" className="btn btn--secondary btn--sm" onClick={onBack}>
-            ← 返回首页
+            {t('nav.returnHome')}
           </button>
           <button type="button" className="btn btn--ghost btn--sm" onClick={onRollComplete}>
-            跳过抽签动画
+            {t('birth.skipRoll')}
           </button>
         </div>
       </main>
@@ -156,10 +160,10 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
   const showComparison = Boolean(homeCountry && homeCountry.id !== life.country.id);
   const eraTitle =
     life.birthYear < 2005
-      ? `过去的世界 · ${life.birthYear}年`
+      ? `${t('landing.eraPast')} · ${life.birthYear}`
       : life.birthYear > 2026
-        ? `未来的世界 · ${life.birthYear}年`
-        : `现在的世界 · ${life.birthYear}年`;
+        ? `${t('landing.eraFuture')} · ${life.birthYear}`
+        : `${t('landing.eraNow')} · ${life.birthYear}`;
   const lastAncestor = life.ancestors?.[life.ancestors.length - 1];
 
   return (
@@ -167,11 +171,21 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
       {/* Top Floating Pill Bar */}
       <nav className="screen-back-bar" aria-label="扉页导航">
         <button type="button" className="btn btn--secondary btn--sm" onClick={onBack}>
-          ← 返回首页
+          {t('nav.returnHome')}
         </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {onOpenLanguage && (
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={onOpenLanguage}
+              aria-label="Language / 语言"
+            >
+              🌐 {meta.nativeName}
+            </button>
+          )}
           <span className="tag tag--pine">{eraTitle}</span>
-          {life.isDaily && <span className="tag tag--terracotta">今日同命人</span>}
+          {life.isDaily && <span className="tag tag--terracotta">{t('landing.dailyBadge')}</span>}
         </div>
       </nav>
 
@@ -218,17 +232,17 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
 
             <div style={{ minWidth: 0 }}>
               <div className="editorial-kicker" style={{ color: 'var(--pine)' }}>
-                人生扉页 · CHAPTER 0
+                {t('birth.chapter0')}
               </div>
               <h1 style={{ fontSize: '1.8rem', fontWeight: 700, lineHeight: 1.2, marginTop: 4 }}>
                 {life.name}
               </h1>
               <div style={{ fontSize: '0.88rem', color: 'var(--ink-soft)', marginTop: 4 }}>
                 {life.country.flag ? `${life.country.flag} ` : ''}
-                <strong>{life.country.name}</strong> · {areaLabel} · {sexLabel}
+                <strong>{tCountry(life.country)}</strong> · {areaLabel} · {sexLabel}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
-                <span className="quintile-dots" aria-label={`家庭财富五分位第 ${life.q} 档`}>
+                <span className="quintile-dots" aria-label={`Q${life.q}`}>
                   {[1, 2, 3, 4, 5].map((n) => (
                     <span
                       key={n}
@@ -236,7 +250,9 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
                     />
                   ))}
                 </span>
-                <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>财富第 Q{life.q} 档</span>
+                <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+                  {t('birth.wealthQuintile', { q: life.q })}
+                </span>
               </div>
             </div>
           </div>
@@ -262,39 +278,39 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
           {/* Cozy Sticky-Note Grid */}
           <div className="sticky-note-grid" style={{ position: 'relative', zIndex: 2 }}>
             <div className="sticky-note">
-              <div className="sticky-note-label">初始家庭年收入（PPP）</div>
+              <div className="sticky-note-label">{t('birth.initialIncome')} (PPP)</div>
               <div className="sticky-note-val" style={{ color: 'var(--pine)' }}>
-                {formatMoney(householdAnnualIncome, currency)} / 年
+                {formatMoney(householdAnnualIncome, currency)}
               </div>
             </div>
             <div className="sticky-note">
-              <div className="sticky-note-label">降生此国概率</div>
+              <div className="sticky-note-label">{t('birth.birthProb')}</div>
               <div className="sticky-note-val">{formatProbability(life.birthProbability)}</div>
             </div>
             <div className="sticky-note">
-              <div className="sticky-note-label">母亲</div>
+              <div className="sticky-note-label">{t('birth.mother')}</div>
               <div className="sticky-note-val">
                 {life.family.mother.alive
-                  ? `${life.family.mother.age}岁 · ${life.family.mother.occupation}`
-                  : '分娩时不幸离世'}
+                  ? `${life.family.mother.age}${t('timeline.ageSuffix')} · ${life.family.mother.occupation}`
+                  : t('birth.deceased')}
               </div>
             </div>
             <div className="sticky-note">
-              <div className="sticky-note-label">父亲</div>
+              <div className="sticky-note-label">{t('birth.father')}</div>
               <div className="sticky-note-val">
                 {life.family.father.alive
-                  ? `${life.family.father.age}岁 · ${life.family.father.occupation}`
-                  : '已不在人世'}
+                  ? `${life.family.father.age}${t('timeline.ageSuffix')} · ${life.family.father.occupation}`
+                  : t('birth.deceased')}
               </div>
             </div>
             <div className="sticky-note">
-              <div className="sticky-note-label">居住与手足</div>
+              <div className="sticky-note-label">{t('birth.housingSiblings')}</div>
               <div className="sticky-note-val">
-                {life.family.housingLabel} · 手足 {life.family.siblings} 人
+                {life.family.housingLabel} · {t('birth.siblingsCount', { n: life.family.siblings })}
               </div>
             </div>
             <div className="sticky-note">
-              <div className="sticky-note-label">信仰与语言</div>
+              <div className="sticky-note-label">{t('birth.religionLanguages')}</div>
               <div className="sticky-note-val">
                 {life.religion} · {life.country.languages}
               </div>
@@ -306,9 +322,9 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
         <section className="journal-page" aria-label="地球坐标与同秒同伴">
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
-              <h2 style={{ fontSize: '1rem' }}>你在地球上的起点</h2>
+              <h2 style={{ fontSize: '1rem' }}>{t('birth.placeOnEarth')}</h2>
               <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
-                预期寿命 {life.targetLE.toFixed(1)} 岁 · 5岁死亡率 {life.country.u5.toFixed(1)}‰
+                {t('birth.lifeExpectancy')} {life.targetLE.toFixed(1)}{t('timeline.ageSuffix')} · {t('birth.u5Mortality')} {life.country.u5.toFixed(1)}‰
               </span>
             </div>
             <div className="map-frame">
@@ -317,7 +333,7 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
                 countries={countries}
                 targetCountry={life.country}
                 homeCountry={homeCountry}
-                caption={`${life.country.name}（${life.country.lat.toFixed(1)}°, ${life.country.lon.toFixed(1)}°）`}
+                caption={`${tCountry(life.country)}（${life.country.lat.toFixed(1)}°, ${life.country.lon.toFixed(1)}°）`}
                 theme={resolvedTheme}
                 height={176}
               />
@@ -327,18 +343,18 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
           {showComparison && homeCountry && (
             <div>
               <h3 style={{ fontSize: '0.9rem', marginBottom: 8 }}>
-                与你的现实起点对照（{homeCountry.name} → {life.country.name}）
+                {t('birth.realityComparison')}（{tCountry(homeCountry)} → {tCountry(life.country)}）
               </h3>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
                 <div className="sticky-note">
-                  <div className="sticky-note-label">预期寿命</div>
-                  <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>{homeCountry.le.toFixed(1)}岁</div>
+                  <div className="sticky-note-label">{t('birth.lifeExpectancy')}</div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>{homeCountry.le.toFixed(1)}{t('timeline.ageSuffix')}</div>
                   <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--terracotta)' }}>
-                    {life.country.le.toFixed(1)}岁
+                    {life.country.le.toFixed(1)}{t('timeline.ageSuffix')}
                   </div>
                 </div>
                 <div className="sticky-note">
-                  <div className="sticky-note-label">人均 GDP</div>
+                  <div className="sticky-note-label">GDP (PPP)</div>
                   <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
                     {formatMoney(homeCountry.ppp, currency)}
                   </div>
@@ -347,7 +363,7 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
                   </div>
                 </div>
                 <div className="sticky-note">
-                  <div className="sticky-note-label">5岁死亡率</div>
+                  <div className="sticky-note-label">{t('birth.u5Mortality')}</div>
                   <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>{homeCountry.u5.toFixed(1)}‰</div>
                   <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--ink)' }}>
                     {life.country.u5.toFixed(1)}‰
@@ -359,7 +375,7 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
 
           <div>
             <h3 style={{ fontSize: '0.9rem', marginBottom: 8 }}>
-              同秒啼哭的四位地球同伴
+              {t('birth.sameSecondPeers')}
             </h3>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               {life.peers.map((peer) => (
@@ -369,7 +385,7 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
                     {peer.name}（{peer.sex === 'M' ? '男' : '女'}）
                   </div>
                   <div style={{ fontSize: '0.73rem', color: 'var(--muted)' }}>
-                    {peer.country.name} · {peer.isUrban ? '城镇' : '乡村'} · Q{peer.q}
+                    {tCountry(peer.country)} · {peer.isUrban ? '城镇' : '乡村'} · Q{peer.q}
                   </div>
                 </div>
               ))}
@@ -381,7 +397,7 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
       {/* Bottom Floating Capsule Action Bar */}
       <footer className="floating-capsule-bar">
         <button type="button" className="btn btn--secondary btn--sm" onClick={onBack}>
-          ← 返回首页
+          {t('nav.returnHome')}
         </button>
 
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -392,10 +408,10 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
             onClick={handleShareBirthCard}
           >
             {exportState === 'busy'
-              ? '正在绘照明信片…'
+              ? '...'
               : exportState === 'done'
-                ? '已保存扉页明信片 (PNG)'
-                : '保存扉页明信片 (PNG)'}
+                ? t('birth.shareBirthCard')
+                : t('birth.shareBirthCard')}
           </button>
           <button
             type="button"
@@ -403,7 +419,7 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
             style={{ padding: '10px 26px', fontSize: '0.98rem' }}
             onClick={onBeginLife}
           >
-            翻开这一生 →
+            {t('birth.startLife')}
           </button>
         </div>
       </footer>

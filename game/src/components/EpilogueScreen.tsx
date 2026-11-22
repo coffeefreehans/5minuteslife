@@ -8,6 +8,7 @@ import type {
 import { getDailyChoiceDistribution } from '../engine';
 import { GrainFlowerSVG } from './GrainFlowerSVG';
 import { LifeMapGrid, exportEpiloguePosterPng } from './visuals';
+import { useI18n } from '../i18n';
 
 interface EpilogueScreenProps {
   life: LifeState;
@@ -43,6 +44,7 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
   onOpenMemorials,
   onOpenArchive,
 }) => {
+  const { t, tCountry } = useI18n();
   const [farewell, setFarewell] = useState(life.farewellNote ?? '');
   const [enshrined, setEnshrined] = useState(false);
   const [exportStatus, setExportStatus] = useState<'idle' | 'busy' | 'done' | 'error'>('idle');
@@ -119,21 +121,21 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
       {/* Top Pill Navigation */}
       <nav className="screen-back-bar" aria-label="页面导航">
         <button type="button" className="btn btn--secondary btn--sm" onClick={onReturnHome}>
-          ← 返回首页
+          {t('nav.returnHome')}
         </button>
-        <span className="tag tag--pine">🌿 人生纪念册 · 尾声</span>
+        <span className="tag tag--pine">🌿 {t('epilogue.epilogueTitle')}</span>
       </nav>
 
       {/* Warm Keepsake Booklet Header */}
       <header className="keepsake-header">
         <div className="editorial-kicker" style={{ color: 'var(--pine)' }}>
-          5 MINUTES LIFE · KEEPSAKE EPILOGUE
+          {t('epilogue.obituaryKicker')}
         </div>
         <h1 className="obituary-name">{life.name}</h1>
         <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.92rem', color: 'var(--ink-soft)', marginBottom: 10 }}>
-          {life.birthYear} — {life.year} · 享年 {life.age} 岁 ·{' '}
+          {life.birthYear} — {life.year} · {t('epilogue.ageAtDeath', { age: life.age })} ·{' '}
           {life.country.flag ? `${life.country.flag} ` : ''}
-          {life.country.name}（{life.isUrban ? '城镇' : '乡村'} · Q{life.q}）
+          {tCountry(life.country)}（{life.isUrban ? '城镇' : '乡村'} · Q{life.q}）
         </div>
         <p style={{ fontFamily: 'var(--font-serif)', fontSize: '0.94rem', color: 'var(--muted)', maxWidth: 520, margin: '0 auto', lineHeight: 1.75 }}>
           {life.isPeacefulSleep
@@ -430,7 +432,7 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
       {/* Bottom Keepsake Actions */}
       <footer className="floating-capsule-bar">
         <button type="button" className="btn btn--secondary btn--sm" onClick={onReturnHome}>
-          ← 返回首页
+          {t('nav.returnHome')}
         </button>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -441,19 +443,19 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
             onClick={handleDownloadPoster}
           >
             {exportStatus === 'busy'
-              ? '正在绘制纪念明信片…'
+              ? '...'
               : exportStatus === 'done'
-                ? '已保存纪念明信片 (PNG)'
-                : '保存手账纪念明信片 (PNG)'}
+                ? t('epilogue.savePosterButton')
+                : t('epilogue.savePosterButton')}
           </button>
           <button type="button" className="btn btn--secondary btn--sm" onClick={onOpenMemorials}>
-            参观追思馆
+            {t('nav.memorialHall')}
           </button>
           <button type="button" className="btn btn--secondary btn--sm" onClick={onOpenArchive}>
-            前世档案馆
+            {t('nav.archive')}
           </button>
           <button type="button" className="btn btn--primary" onClick={onStartNewLife}>
-            翻开新的一生 →
+            {t('epilogue.playAgainButton')} →
           </button>
         </div>
       </footer>

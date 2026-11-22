@@ -22,6 +22,7 @@ import {
   SceneIllustration,
   SurvivalCurveChart,
 } from './visuals';
+import { useI18n } from '../i18n';
 
 export type PlaybackSpeed = 1 | 2 | 4 | 8 | 12 | 16;
 type StoryTab = 'story' | 'atlas' | 'country';
@@ -60,6 +61,7 @@ interface TimelineScreenProps {
   onChangeVolume: (vol: number) => void;
   onToggleTheme: () => void;
   onReturnHome: () => void;
+  onOpenLanguage?: () => void;
 }
 
 const SPEEDS: PlaybackSpeed[] = [1, 2, 4, 8, 16];
@@ -206,7 +208,9 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   onChangeVolume,
   onToggleTheme,
   onReturnHome,
+  onOpenLanguage,
 }) => {
+  const { t, meta, tCountry } = useI18n();
   const [activeTab, setActiveTab] = useState<StoryTab>('story');
   const [peerDrawerOpen, setPeerDrawerOpen] = useState(false);
   const [showStatExplain, setShowStatExplain] = useState(false);
@@ -320,22 +324,22 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
             type="button"
             className="btn btn--secondary btn--sm"
             onClick={onReturnHome}
-            aria-label="返回首页"
+            aria-label={t('nav.returnHome')}
           >
-            ← 返回首页
+            {t('nav.returnHome')}
           </button>
 
           <span className="bookmark-brand" style={{ fontSize: '0.96rem' }}>
             <span aria-hidden="true">🌿</span>
             <span>
-              <span className="bookmark-brand-accent">5</span>分钟人生
+              <span className="bookmark-brand-accent">5</span>{t('nav.brand').replace(/^5\s*/, '')}
             </span>
           </span>
 
           <div className="age-year-pill">
-            <span className="age-pill-num">{life.age} 岁</span>
+            <span className="age-pill-num">{life.age} {t('timeline.ageSuffix')}</span>
             <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.76rem', color: 'var(--muted)' }}>
-              {life.year}年
+              {life.year}{t('timeline.yearSuffix')}
             </span>
             <div className="year-progress-track" aria-hidden="true">
               <div
@@ -347,6 +351,17 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
         </div>
 
         <div className="book-topbar-right">
+          {onOpenLanguage && (
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
+              onClick={onOpenLanguage}
+              aria-label="Language / 语言"
+            >
+              🌐 {meta.nativeName}
+            </button>
+          )}
+
           <button
             type="button"
             className={`btn btn--sm ${noteOpen ? 'btn--pine' : 'btn--secondary'}`}
@@ -355,7 +370,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               setActiveTab('story');
             }}
           >
-            ✎ 写想法
+            {t('timeline.writeNote')}
           </button>
 
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
@@ -388,7 +403,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
             onClick={onToggleTheme}
             aria-label="切换明暗主题"
           >
-            ◐ 主题
+            ◐ {t('nav.theme')}
           </button>
         </div>
       </header>
@@ -422,7 +437,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                 </div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: 2 }}>
                   {life.country.flag ? `${life.country.flag} ` : ''}
-                  {life.country.name} · {life.isUrban ? '城镇' : '乡村'} · {life.sex === 'M' ? '男' : '女'}
+                  {tCountry(life.country)} · {life.isUrban ? '城镇' : '乡村'} · {life.sex === 'M' ? '男' : '女'}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
                   <span className="quintile-dots">
@@ -702,7 +717,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               aria-selected={activeTab === 'story'}
               onClick={() => setActiveTab('story')}
             >
-              📖 故事与此刻
+              {t('timeline.tabStory')}
             </button>
             <button
               type="button"
@@ -711,7 +726,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               aria-selected={activeTab === 'atlas'}
               onClick={() => setActiveTab('atlas')}
             >
-              🗺️ 百年图谱与同侪
+              {t('timeline.tabAtlas')}
               <span style={{ fontSize: '0.72rem', opacity: 0.85 }}>
                 ({alivePeersCount}/{life.peers.length})
               </span>
@@ -723,7 +738,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               aria-selected={activeTab === 'country'}
               onClick={() => setActiveTab('country')}
             >
-              🌍 国情百科档案
+              {t('timeline.tabCountry')}
             </button>
           </nav>
 
@@ -1035,7 +1050,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               onClick={onTogglePlay}
               aria-pressed={isPlaying && !isPausedForChoice}
             >
-              {isPausedForChoice ? '等待抉择' : isPlaying ? '⏸ 暂停' : '▶ 继续'}
+              {isPausedForChoice ? t('timeline.waitingChoice') : isPlaying ? t('timeline.pause') : t('timeline.play')}
             </button>
 
             <button
@@ -1043,12 +1058,12 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               className="btn btn--secondary btn--sm"
               disabled={isPausedForChoice}
               onClick={onStepYear}
-              title="推进一年"
+              title={t('timeline.stepYear')}
             >
-              +1年
+              {t('timeline.stepYear')}
             </button>
 
-            <div className="speed-group" role="group" aria-label="时间倍率">
+            <div className="speed-group" role="group" aria-label={t('timeline.speedTitle')}>
               {SPEEDS.map((sp) => (
                 <button
                   key={sp}
@@ -1068,7 +1083,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               disabled={isPausedForChoice}
               onClick={onFastForwardToDecision}
             >
-              快转下一抉择 »
+              {t('timeline.fastForward')}
             </button>
 
             <button
@@ -1077,7 +1092,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               aria-pressed={autoDecide}
               onClick={onToggleAutoDecide}
             >
-              自动抉择{autoDecide ? '·开' : ''}
+              {t('timeline.autoDecide')}{autoDecide ? '·✓' : ''}
             </button>
           </div>
 
@@ -1089,7 +1104,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                 aria-expanded={focusPopoverOpen}
                 onClick={() => setFocusPopoverOpen((v) => !v)}
               >
-                {FOCUS_ICONS[currentFocusDef.id]} 重心：{currentFocusDef.label} ▴
+                {FOCUS_ICONS[currentFocusDef.id]} {t('timeline.yearlyFocus')}：{currentFocusDef.label} ▴
               </button>
             )}
           </div>

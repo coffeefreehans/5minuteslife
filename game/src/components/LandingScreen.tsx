@@ -10,6 +10,7 @@ import type {
   MemorialRecord,
 } from '../types/game';
 import { WorldDotMap } from './visuals';
+import { useI18n } from '../i18n';
 
 interface LandingScreenProps {
   mode: GameMode;
@@ -45,6 +46,7 @@ interface LandingScreenProps {
   onOpenMemorials: (selectedId?: string) => void;
   onOpenRandomMemorial: () => void;
   onOpenCare: () => void;
+  onOpenLanguage?: () => void;
 }
 
 const CURRENCIES: Array<{ id: DisplayCurrency; label: string }> = [
@@ -88,7 +90,9 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
   onOpenMemorials,
   onOpenRandomMemorial,
   onOpenCare,
+  onOpenLanguage,
 }) => {
+  const { t, meta, tCountry } = useI18n();
   const [elapsedSec, setElapsedSec] = useState(0);
 
   useEffect(() => {
@@ -107,7 +111,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
     const sorted = [...countries].sort((a, b) => b.b - a.b);
     const top8 = sorted.slice(0, 8).map((c) => ({
       id: c.id,
-      name: `${c.flag ? `${c.flag} ` : ''}${c.name}`,
+      name: `${c.flag ? `${c.flag} ` : ''}${tCountry(c)}`,
       pct: (c.b / total) * 100,
     }));
     const top8Sum = top8.reduce((acc, x) => acc + x.pct, 0);
@@ -117,7 +121,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
       restCount: Math.max(0, countries.length - 8),
       maxPct: Math.max(top8[0]?.pct ?? 20, 20),
     };
-  }, [countries]);
+  }, [countries, tCountry]);
 
   const sortedCountryOptions = useMemo(
     () => [...countries].sort((a, b) => b.pop - a.pop),
@@ -136,22 +140,33 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
         <div className="bookmark-brand">
           <span aria-hidden="true">🌿</span>
           <span>
-            <span className="bookmark-brand-accent">5</span>分钟人生
+            <span className="bookmark-brand-accent">5</span>{t('nav.brand').replace(/^5\s*/, '')}
           </span>
         </div>
 
         <nav className="pill-nav-group" aria-label="主导航">
+          {onOpenLanguage && (
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={onOpenLanguage}
+              aria-label="Language / 语言"
+              style={{ fontWeight: 600 }}
+            >
+              🌐 {meta.nativeName}
+            </button>
+          )}
           <button type="button" className="btn btn--ghost btn--sm" onClick={onOpenGlobalVillage}>
-            地球百人村
+            {t('nav.globalVillage')}
           </button>
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => onOpenMemorials()}>
-            追思馆
+            {t('nav.memorialHall')}
           </button>
           <button type="button" className="btn btn--ghost btn--sm" onClick={onOpenArchive}>
-            前世档案{archivedCount > 0 ? ` (${archivedCount})` : ''}
+            {t('nav.archive')}{archivedCount > 0 ? ` (${archivedCount})` : ''}
           </button>
           <button type="button" className="btn btn--ghost btn--sm" onClick={onOpenCountryStats}>
-            177国百科
+            {t('nav.countryAtlas')}
           </button>
           <button
             type="button"
@@ -160,7 +175,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
             aria-pressed={soundEnabled}
             aria-label={soundEnabled ? '关闭声音' : '开启声音'}
           >
-            声音 ♪{soundEnabled ? '开' : '关'}
+            {t('nav.sound')} ♪{soundEnabled ? '开' : '关'}
           </button>
           <button
             type="button"
@@ -168,7 +183,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
             onClick={onToggleTheme}
             aria-label="切换明暗主题"
           >
-            主题 ◐
+            {t('nav.theme')} ◐
           </button>
         </nav>
       </header>
@@ -182,10 +197,10 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
               🌿 真实人口统计手账 · UN WPP 2024
             </span>
             <h1 className="hero-bento-title">
-              <span>5</span>分钟人生
+              <span>5</span>{t('landing.heroTitle').replace(/^5\s*/, '')}
             </h1>
             <p className="hero-bento-lead" style={{ marginTop: 8 }}>
-              不设主角光环，也不打成功分数。按真实的全球出生概率翻开一本陌生人的人生手账，在五分钟里陪他走过山海与烟火。
+              {t('landing.heroSubtitle')}
             </p>
           </div>
 
@@ -197,7 +212,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
               style={{ minHeight: 48, padding: '12px 26px', fontSize: '1.02rem' }}
               onClick={onStartNewLife}
             >
-              开启我的5分钟人生 →
+              {t('landing.startCta')}
             </button>
 
             {savedLife && savedLife.alive && (
@@ -207,7 +222,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
                 style={{ minHeight: 46 }}
                 onClick={onResumeLife}
               >
-                继续未尽人生 · {savedLife.name}（{savedLife.age}岁）
+                {t('landing.resumeCta')} · {savedLife.name}（{savedLife.age}{t('timeline.ageSuffix')}）
               </button>
             )}
           </div>
@@ -215,14 +230,14 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
           {/* Inline Pill Toggles: Era + Birth Year + Sampling + Pace */}
           <div className="inline-setup-pills">
             <div className="pill-row">
-              <span className="pill-row-label">出生时代</span>
+              <span className="pill-row-label">{t('landing.eraTitle')}</span>
               <div className="seg-group" role="group" aria-label="出生时代">
                 {(
                   [
-                    { id: 'past', label: '过去' },
-                    { id: 'now', label: '现在' },
-                    { id: 'future', label: '未来' },
-                    { id: 'any', label: '随机' },
+                    { id: 'past', label: t('landing.eraPast') },
+                    { id: 'now', label: t('landing.eraNow') },
+                    { id: 'future', label: t('landing.eraFuture') },
+                    { id: 'any', label: t('landing.eraAny') },
                   ] as Array<{ id: EraMode; label: string }>
                 ).map((opt) => (
                   <button
@@ -256,7 +271,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
             </div>
 
             <div className="pill-row">
-              <span className="pill-row-label">抽选方式</span>
+              <span className="pill-row-label">{t('landing.samplingTitle')}</span>
               <div className="seg-group" role="group" aria-label="抽选方式">
                 <button
                   type="button"
@@ -264,7 +279,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
                   aria-pressed={mode === 'birth'}
                   onClick={() => onModeChange('birth')}
                 >
-                  今日新生儿
+                  {t('landing.sampleBirth')}
                 </button>
                 <button
                   type="button"
@@ -272,17 +287,17 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
                   aria-pressed={mode === 'pop'}
                   onClick={() => onModeChange('pop')}
                 >
-                  现存80亿人
+                  {t('landing.samplePop')}
                 </button>
               </div>
 
-              <span className="pill-row-label" style={{ minWidth: 44, marginLeft: 4 }}>节奏</span>
+              <span className="pill-row-label" style={{ minWidth: 44, marginLeft: 4 }}>{t('landing.paceTitle')}</span>
               <div className="seg-group" role="group" aria-label="节奏长度">
                 {(
                   [
-                    { id: '5m', label: '5m' },
-                    { id: '15m', label: '15m' },
-                    { id: '30m', label: '30m' },
+                    { id: '5m', label: t('landing.pace5m') },
+                    { id: '15m', label: t('landing.pace15m') },
+                    { id: '30m', label: t('landing.pace30m') },
                   ] as Array<{ id: GamePace; label: string }>
                 ).map((p) => (
                   <button
@@ -304,17 +319,17 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
         <article className="bento-tile bento-span-5">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <div>
-              <h2 style={{ fontSize: '1.02rem' }}>此刻正在呼吸的地球</h2>
+              <h2 style={{ fontSize: '1.02rem' }}>{t('landing.earthLiveTitle')}</h2>
               <div className="editorial-kicker">LIVE EARTH PULSE</div>
             </div>
           </div>
 
           <div className="earth-pulse-badges" aria-label="打开页面后的全球生卒估算">
             <span className="earth-pulse-pill earth-pulse-pill--birth">
-              ● 此刻新生 +{birthsSinceOpen.toLocaleString('en-US')}
+              ● {t('landing.birthPulse')} +{birthsSinceOpen.toLocaleString('en-US')}
             </span>
             <span className="earth-pulse-pill earth-pulse-pill--death">
-              ● 此刻离世 -{deathsSinceOpen.toLocaleString('en-US')}
+              ● {t('landing.deathPulse')} -{deathsSinceOpen.toLocaleString('en-US')}
             </span>
           </div>
 
@@ -331,7 +346,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
         {/* 3. Daily Challenge Tile (col-span 4, warm terracotta-blush card) */}
         <article className="bento-tile bento-tile--blush bento-span-4">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="tag tag--terracotta">今日同命人 · {dailyPreview.dateKey}</span>
+            <span className="tag tag--terracotta">{t('landing.dailyBadge')} · {dailyPreview.dateKey}</span>
           </div>
           <div>
             <h2 style={{ fontSize: '1.1rem', marginBottom: 4 }}>
@@ -339,8 +354,8 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
               {dailyPreview.name}
             </h2>
             <p style={{ fontSize: '0.83rem', color: 'var(--muted)', lineHeight: 1.6 }}>
-              {dailyPreview.country.name} · {dailyPreview.isUrban ? '城镇' : '乡村'} · Q{dailyPreview.q} ·{' '}
-              {dailyPreview.sex === 'M' ? '男' : '女'}。今日所有人都从这段相同起点出发，终章可对照众人的抉择。
+              {tCountry(dailyPreview.country)} · {dailyPreview.isUrban ? '城镇' : '乡村'} · Q{dailyPreview.q} ·{' '}
+              {dailyPreview.sex === 'M' ? '男' : '女'}。{t('landing.dailyDesc')}
             </p>
           </div>
           <div style={{ marginTop: 'auto' }}>
@@ -349,7 +364,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
               className="btn btn--primary btn--sm btn--block"
               onClick={onStartDailyChallenge}
             >
-              开启今日同命人
+              {t('landing.dailyTitle')} →
             </button>
           </div>
         </article>
@@ -357,18 +372,18 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
         {/* 4. Time-Travel Explorer Tile (col-span 4, oatmeal card) */}
         <article className="bento-tile bento-tile--oatmeal bento-span-4">
           <span className="tag tag--honey" style={{ alignSelf: 'flex-start' }}>
-            ⏳ 百年时空胶囊 · 1900–2100
+            ⏳ {t('landing.capsuleTitle')}
           </span>
           <div>
-            <h2 style={{ fontSize: '1.08rem', marginBottom: 4 }}>用出生年看世界</h2>
+            <h2 style={{ fontSize: '1.08rem', marginBottom: 4 }}>{t('landing.capsuleTitle')}</h2>
             <p style={{ fontSize: '0.83rem', color: 'var(--muted)', lineHeight: 1.6 }}>
-              拖动两个世纪的时间滑块，对比 1900 年与 2075 年的人均寿命、五岁存活率与城镇化变迁，并一键降生于任意年份。
+              {t('landing.capsuleDesc')}
             </p>
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: '0.74rem', color: 'var(--muted)' }}>
-            <span className="tag">1900 · 32岁均寿</span>
-            <span className="tag">2026 · 73岁均寿</span>
-            <span className="tag">2075 · 气候与AI</span>
+            <span className="tag">1900 · 32{t('timeline.ageSuffix')}</span>
+            <span className="tag">2026 · 73{t('timeline.ageSuffix')}</span>
+            <span className="tag">2075 · 82{t('timeline.ageSuffix')}</span>
           </div>
           <div style={{ marginTop: 'auto' }}>
             <button
@@ -376,7 +391,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
               className="btn btn--secondary btn--sm btn--block"
               onClick={onOpenEraExplorer}
             >
-              打开时空胶囊 →
+              {t('landing.capsuleDesc')} →
             </button>
           </div>
         </article>
@@ -384,9 +399,9 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
         {/* 5. Memorial Garden & Village Tile (col-span 4, soft sage-pine card) */}
         <article className="bento-tile bento-tile--pine bento-span-4">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="tag tag--pine">🏡 追思花园 & 百人村</span>
+            <span className="tag tag--pine">🏡 {t('landing.memorialVillageTitle')}</span>
             <span style={{ fontSize: '0.73rem', color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>
-              {Math.min(100, archivedCount)}/100 屋舍
+              {Math.min(100, archivedCount)}/100
             </span>
           </div>
 
@@ -404,7 +419,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
                     {m.name} · {m.countryName}
                   </strong>
                   <span style={{ color: 'var(--terracotta)', fontFamily: 'var(--font-mono)' }}>
-                    {m.finalAge}岁
+                    {m.finalAge}{t('timeline.ageSuffix')}
                   </span>
                 </div>
                 <p className="memorial-quote">“{m.farewellNote}”</p>
@@ -414,10 +429,10 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 'auto' }}>
             <button type="button" className="btn btn--pine btn--sm" onClick={onOpenRandomMemorial}>
-              参观追思馆
+              {t('nav.memorialHall')}
             </button>
             <button type="button" className="btn btn--secondary btn--sm" onClick={onOpenGlobalVillage}>
-              地球百人村
+              {t('nav.globalVillage')}
             </button>
           </div>
         </article>
@@ -426,11 +441,11 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
         <article className="bento-tile bento-span-7">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <div>
-              <h2 style={{ fontSize: '1.02rem' }}>联合国新生儿出生概率 Top 8</h2>
+              <h2 style={{ fontSize: '1.02rem' }}>{t('landing.oddsTitle')}</h2>
               <div className="editorial-kicker">GLOBAL BIRTH SHARE BY COUNTRY</div>
             </div>
             <button type="button" className="btn btn--pine btn--xs" onClick={onOpenCountryStats}>
-              查看全部177国 →
+              {t('landing.viewAllCountries')}
             </button>
           </div>
 
@@ -448,7 +463,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
               </div>
             ))}
             <div className="prob-bar-row">
-              <span className="prob-bar-name">其余 {birthRanking.restCount} 国</span>
+              <span className="prob-bar-name">{birthRanking.restCount} ...</span>
               <div className="prob-bar-track">
                 <div
                   className="prob-bar-fill prob-bar-fill--rest"
@@ -463,7 +478,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
         {/* 7. Personal Baseline & Care Tile (col-span 5) */}
         <article className="bento-tile bento-span-5">
           <div>
-            <h2 style={{ fontSize: '1.02rem' }}>现实对照与阅读关怀</h2>
+            <h2 style={{ fontSize: '1.02rem' }}>{t('landing.baselineTitle')}</h2>
             <div className="editorial-kicker">BASELINE & GENTLE CARE</div>
           </div>
 
@@ -472,7 +487,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
               htmlFor="home-country-select"
               style={{ display: 'block', fontSize: '0.76rem', color: 'var(--muted)', marginBottom: 6 }}
             >
-              现实参照国（用于扉页与国情对比）
+              {t('landing.homeCountry')}
             </label>
             <select
               id="home-country-select"
@@ -483,7 +498,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
               {sortedCountryOptions.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.flag ? `${c.flag} ` : ''}
-                  {c.name} ({c.id})
+                  {tCountry(c)} ({c.id})
                 </option>
               ))}
             </select>
@@ -491,7 +506,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
 
           <div>
             <div style={{ fontSize: '0.76rem', color: 'var(--muted)', marginBottom: 6 }}>
-              体感货币换算
+              {t('landing.displayCurrency')}
             </div>
             <div className="seg-group" role="group" aria-label="体感货币" style={{ width: '100%' }}>
               {CURRENCIES.map((cur) => (
@@ -511,8 +526,8 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
 
           <div className="soft-toggle-row">
             <div>
-              <div style={{ fontWeight: 600, fontSize: '0.84rem' }}>柔和模式</div>
-              <div style={{ fontSize: '0.73rem', color: 'var(--muted)' }}>略过可怕或过于沉重的情节</div>
+              <div style={{ fontWeight: 600, fontSize: '0.84rem' }}>{t('landing.softMode')}</div>
+              <div style={{ fontSize: '0.73rem', color: 'var(--muted)' }}>{t('landing.softModeDesc')}</div>
             </div>
             <button
               type="button"
@@ -520,21 +535,21 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
               aria-pressed={softMode}
               onClick={onToggleSoftMode}
             >
-              {softMode ? '已开启' : '未开启'}
+              {softMode ? '✓' : '—'}
             </button>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
-            <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>需要喘口气时</span>
+            <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}></span>
             <button type="button" className="btn btn--ghost btn--xs" style={{ color: 'var(--pine)' }} onClick={onOpenCare}>
-              心里难受时 · 心理关怀 ↗
+              {t('landing.careLink')}
             </button>
           </div>
         </article>
       </section>
 
       <footer className="landing-footnote">
-        数据基准源自联合国人口司（UN WPP 2024）、世界银行与世界卫生组织。所有手账与档案仅保存在你的本地浏览器，零上传、零追踪。
+        {t('landing.footerDisclaimer')}
       </footer>
     </main>
   );

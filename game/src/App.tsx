@@ -68,6 +68,7 @@ import { CountryStatsModal } from './components/CountryStatsModal';
 import { CareModal } from './components/CareModal';
 import { EraExplorerModal } from './components/EraExplorerModal';
 import { GlobalVillageModal } from './components/GlobalVillageModal';
+import { LanguageModal } from './components/LanguageModal';
 
 function sanitizeSpeed(val: number): PlaybackSpeed {
   if (val === 1 || val === 2 || val === 4 || val === 8 || val === 12 || val === 16) {
@@ -119,6 +120,7 @@ export const App: React.FC = () => {
   const [spendOpen, setSpendOpen] = useState(false);
   const [countryStatsOpen, setCountryStatsOpen] = useState(false);
   const [careOpen, setCareOpen] = useState(false);
+  const [languageOpen, setLanguageOpen] = useState(false);
   const [eraExplorerOpen, setEraExplorerOpen] = useState(false);
   const [globalVillageOpen, setGlobalVillageOpen] = useState(false);
   const [memorialOpen, setMemorialOpen] = useState(false);
@@ -697,6 +699,7 @@ export const App: React.FC = () => {
           onOpenMemorials={handleOpenMemorials}
           onOpenRandomMemorial={handleOpenRandomMemorial}
           onOpenCare={() => setCareOpen(true)}
+          onOpenLanguage={() => setLanguageOpen(true)}
         />
       )}
 
@@ -712,6 +715,7 @@ export const App: React.FC = () => {
           onRollComplete={handleRollComplete}
           onBeginLife={handleBeginLife}
           onBack={handleReturnHome}
+          onOpenLanguage={() => setLanguageOpen(true)}
         />
       )}
 
@@ -753,6 +757,7 @@ export const App: React.FC = () => {
             onChangeVolume={handleChangeVolume}
             onToggleTheme={handleToggleTheme}
             onReturnHome={handleReturnHome}
+            onOpenLanguage={() => setLanguageOpen(true)}
           />
         )}
 
@@ -834,6 +839,11 @@ export const App: React.FC = () => {
         softMode={softMode}
         onToggleSoftMode={handleToggleSoftMode}
         onClose={() => setCareOpen(false)}
+      />
+
+      <LanguageModal
+        open={languageOpen}
+        onClose={() => setLanguageOpen(false)}
       />
     </div>
   );
