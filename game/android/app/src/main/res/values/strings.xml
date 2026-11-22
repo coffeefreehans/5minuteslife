@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">5分钟人生</string>
+    <string name="title_activity_main">5分钟人生</string>
+    <string name="package_name">life.fiveminutes.app</string>
+    <string name="custom_url_scheme">life.fiveminutes.app</string>
+</resources>

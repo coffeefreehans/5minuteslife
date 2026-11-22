@@ -1,0 +1,462 @@
+import React, { useMemo, useState } from 'react';
+import type {
+  CountryData,
+  DisplayCurrency,
+  EducationLevel,
+  LifeState,
+} from '../types/game';
+import { getDailyChoiceDistribution } from '../engine';
+import { GrainFlowerSVG } from './GrainFlowerSVG';
+import { LifeMapGrid, exportEpiloguePosterPng } from './visuals';
+
+interface EpilogueScreenProps {
+  life: LifeState;
+  homeCountry?: CountryData;
+  currency: DisplayCurrency;
+  resolvedTheme: 'light' | 'dark';
+  onEnshrine: (farewellNote: string) => void;
+  onStartHeirLife: (childRelationId?: string) => void;
+  onStartNewLife: () => void;
+  onReturnHome: () => void;
+  onOpenMemorials: () => void;
+  onOpenArchive: () => void;
+}
+
+const EDU_LABELS: Record<EducationLevel, string> = {
+  none: '未受正规教育',
+  primary: '小学',
+  secondary: '初中',
+  highschool: '高中',
+  university: '大学本科',
+  postgrad: '研究生',
+};
+
+export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
+  life,
+  homeCountry,
+  currency,
+  resolvedTheme,
+  onEnshrine,
+  onStartHeirLife,
+  onStartNewLife,
+  onReturnHome,
+  onOpenMemorials,
+  onOpenArchive,
+}) => {
+  const [farewell, setFarewell] = useState(life.farewellNote ?? '');
+  const [enshrined, setEnshrined] = useState(false);
+  const [exportStatus, setExportStatus] = useState<'idle' | 'busy' | 'done' | 'error'>('idle');
+  const [selectedChildId, setSelectedChildId] = useState<string | undefined>(undefined);
+
+  const survivingChildren = useMemo(
+    () => (life.relations ?? []).filter((r) => r.role === 'child' && r.alive),
+    [life.relations]
+  );
+  const hasHeir = survivingChildren.length > 0 || life.family.children > 0;
+  const grainResult = life.grainResult;
+
+  const starredLogs = useMemo(() => life.logs.filter((l) => l.starred), [life.logs]);
+  const starredAges = useMemo(() => Array.from(new Set(starredLogs.map((l) => l.age))), [starredLogs]);
+
+  const milestoneEntries = useMemo(
+    () => Object.entries(life.milestoneAnswers).sort((a, b) => Number(a[0]) - Number(b[0])),
+    [life.milestoneAnswers]
+  );
+
+  const dailyDistributions = useMemo(() => {
+    if (!life.isDaily || !life.seed || life.decisionHistory.length === 0) {
+      return [];
+    }
+    return life.decisionHistory.slice(0, 5).map((dh) => {
+      const choiceIds = [dh.chosenId, ...dh.unchosenLabels.map((_, idx) => `alt_${idx}`)];
+      const dist = getDailyChoiceDistribution(life.seed!, dh.decisionId, choiceIds);
+      return {
+        age: dh.age,
+        title: dh.title,
+        chosenLabel: dh.chosenLabel,
+        chosenPct: dist[dh.chosenId] ?? 50,
+      };
+    });
+  }, [life.isDaily, life.seed, life.decisionHistory]);
+
+  const handleDownloadPoster = async () => {
+    setExportStatus('busy');
+    try {
+      await exportEpiloguePosterPng(
+        life,
+        homeCountry,
+        currency,
+        farewell.trim() || life.farewellNote,
+        { download: true, theme: resolvedTheme }
+      );
+      setExportStatus('done');
+    } catch {
+      setExportStatus('error');
+    }
+  };
+
+  const handleEnshrineSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (enshrined) return;
+    onEnshrine(
+      farewell.trim() ||
+        `曾在${life.country.name}度过 ${life.age} 年光阴，安静地来过，又安静地离去。`
+    );
+    setEnshrined(true);
+  };
+
+  const axes = grainResult
+    ? [
+        { left: '陪伴', right: '事业', val: grainResult.scores.pw },
+        { left: '故土', right: '漂泊', val: grainResult.scores.rf },
+        { left: '平静', right: '浪潮', val: grainResult.scores.cv },
+        { left: '当下', right: '长远', val: grainResult.scores.tm },
+      ]
+    : [];
+
+  return (
+    <main className="epilogue-screen" aria-label="人生纪念册尾声">
+      {/* Top Pill Navigation */}
+      <nav className="screen-back-bar" aria-label="页面导航">
+        <button type="button" className="btn btn--secondary btn--sm" onClick={onReturnHome}>
+          ← 返回首页
+        </button>
+        <span className="tag tag--pine">🌿 人生纪念册 · 尾声</span>
+      </nav>
+
+      {/* Warm Keepsake Booklet Header */}
+      <header className="keepsake-header">
+        <div className="editorial-kicker" style={{ color: 'var(--pine)' }}>
+          5 MINUTES LIFE · KEEPSAKE EPILOGUE
+        </div>
+        <h1 className="obituary-name">{life.name}</h1>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.92rem', color: 'var(--ink-soft)', marginBottom: 10 }}>
+          {life.birthYear} — {life.year} · 享年 {life.age} 岁 ·{' '}
+          {life.country.flag ? `${life.country.flag} ` : ''}
+          {life.country.name}（{life.isUrban ? '城镇' : '乡村'} · Q{life.q}）
+        </div>
+        <p style={{ fontFamily: 'var(--font-serif)', fontSize: '0.94rem', color: 'var(--muted)', maxWidth: 520, margin: '0 auto', lineHeight: 1.75 }}>
+          {life.isPeacefulSleep
+            ? '在漫长岁月洗尽铅华之后，于睡梦中平静安详地走完了这一生。'
+            : `终因：${life.deathCause ?? '自然离世'}`}
+          {life.deathDescription && !life.isPeacefulSleep && (
+            <>
+              <br />
+              <span>{life.deathDescription}</span>
+            </>
+          )}
+        </p>
+
+        {life.traits && life.traits.length > 0 && (
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'wrap', marginTop: 14 }}>
+            {life.traits.map((tr) => (
+              <span
+                key={tr.id}
+                className={`trait-chip ${tr.polarity ? `trait-chip--${tr.polarity}` : ''}`}
+              >
+                {tr.icon} {tr.name}
+              </span>
+            ))}
+          </div>
+        )}
+      </header>
+
+      {/* Family Lineage Chain */}
+      {life.generation > 1 && life.ancestors && life.ancestors.length > 0 && (
+        <section className="paper-card panel-card" aria-label="家族代际谱系">
+          <div className="panel-title">
+            <span>家族代际谱系</span>
+            <span className="tag tag--honey">第 {life.generation} 代</span>
+          </div>
+          <div className="lineage-chain">
+            {life.ancestors.map((anc, idx) => (
+              <React.Fragment key={`${anc.generation}-${idx}`}>
+                <span className="lineage-node">
+                  第{anc.generation}代 {anc.name}（{anc.birthYear} · {anc.deathAge}岁）
+                </span>
+                <span style={{ color: 'var(--muted)' }}>→</span>
+              </React.Fragment>
+            ))}
+            <span className="lineage-node lineage-node--current">
+              第{life.generation}代 {life.name}（{life.birthYear} · {life.age}岁）
+            </span>
+          </div>
+        </section>
+      )}
+
+      {/* Centered Framed Grain Flower & 16 Grains Literary Card */}
+      {grainResult && (
+        <section className="paper-card grain-showcase" aria-label="人生之花与人生纹理">
+          <span className="tag tag--pine">🌸 人生之花 · THE GRAIN OF LIFE</span>
+          <div
+            style={{
+              padding: 14,
+              borderRadius: '50%',
+              background: 'var(--paper-warm)',
+              border: '1px solid var(--rule)',
+            }}
+          >
+            <GrainFlowerSVG petals={grainResult.petals} grain={grainResult.grain} size={200} />
+          </div>
+          <h2 style={{ fontSize: '1.52rem' }}>{grainResult.grain.title}</h2>
+          <div style={{ fontSize: '0.82rem', color: 'var(--muted)', letterSpacing: '0.12em' }}>
+            {grainResult.grain.subtitle}
+          </div>
+          <p className="grain-essay">{grainResult.grain.essay}</p>
+
+          <div className="axes-grid" aria-label="人生四维纹理坐标">
+            {axes.map((ax) => {
+              const pct = Math.max(4, Math.min(96, 50 - ax.val * 0.45));
+              return (
+                <div key={ax.left}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', color: 'var(--muted)' }}>
+                    <span>{ax.left}</span>
+                    <span>{ax.right}</span>
+                  </div>
+                  <div className="axis-track">
+                    <div className="axis-center-mark" />
+                    <div className="axis-dot" style={{ left: `${pct}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Miniature 10x10 Life Map Grid */}
+      <section className="paper-card panel-card" aria-label="这一生的百年印章格">
+        <div className="panel-title">
+          <span>这一生的百年印章格</span>
+          <span className="tag">
+            {EDU_LABELS[life.education]} · {life.occupation || '平民'}
+          </span>
+        </div>
+        <LifeMapGrid
+          snapshots={life.yearSnapshots}
+          currentAge={life.age}
+          birthYear={life.birthYear}
+          lifeExpectancy={life.targetLE}
+          starredAges={starredAges}
+          logs={life.logs}
+          alive={false}
+          compact={false}
+          theme={resolvedTheme}
+        />
+      </section>
+
+      {/* Folded-Corner Note Cards for Unlived Branches */}
+      {life.unlivedBranches.length > 0 && (
+        <section className="paper-card panel-card" aria-label="未曾活过的人生">
+          <div className="panel-title">
+            <span>未曾活过的人生 · 折角便签</span>
+            <span className="editorial-kicker">THE ROAD NOT TAKEN</span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+            {life.unlivedBranches.map((br, idx) => (
+              <div key={idx} className="unlived-card">
+                <div style={{ fontSize: '0.74rem', color: 'var(--muted)', marginBottom: 4 }}>
+                  {br.age} 岁 · {br.decisionTitle} · 当年你选了「{br.chosenLabel}」
+                </div>
+                <div style={{ fontFamily: 'var(--font-serif)', fontWeight: 600, fontSize: '0.92rem', marginBottom: 4, color: 'var(--pine)' }}>
+                  如果当年选了「{br.alternateLabel}」：
+                </div>
+                <p style={{ fontSize: '0.84rem', color: 'var(--ink-soft)', lineHeight: 1.68 }}>
+                  {br.vignette}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Daily Challenge Choice Comparison */}
+      {dailyDistributions.length > 0 && (
+        <section className="paper-card panel-card" aria-label="今日同命人抉择分布对照">
+          <div className="panel-title">
+            <span>今日同命人 · 众人的选择对照</span>
+            <span className="tag tag--terracotta">DAILY CHALLENGE</span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {dailyDistributions.map((d, idx) => (
+              <div key={idx}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: 4 }}>
+                  <span>
+                    <strong>{d.age}岁 · {d.title}</strong>（你选了：{d.chosenLabel}）
+                  </span>
+                  <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--terracotta)' }}>
+                    {d.chosenPct}% 同命人与你相同
+                  </span>
+                </div>
+                <div className="progress-track">
+                  <div className="progress-fill" style={{ width: `${d.chosenPct}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Starred Memories & Milestone Reflections */}
+      {(starredLogs.length > 0 || milestoneEntries.length > 0) && (
+        <section className="paper-card panel-card" aria-label="被留下的记忆与沉思">
+          <div className="panel-title">
+            <span>被你贴上星标的记忆</span>
+            <span className="editorial-kicker">KEEPSAKE NOTES</span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {milestoneEntries.map(([ageStr, ans]) => (
+              <div key={`m-${ageStr}`} style={{ fontSize: '0.88rem' }}>
+                <span className="tag tag--pine" style={{ marginRight: 8 }}>{ageStr}岁</span>
+                <span style={{ fontFamily: 'var(--font-serif)' }}>“{ans.quote}”</span>
+              </div>
+            ))}
+            {starredLogs.map((log) => (
+              <div key={log.id} style={{ fontSize: '0.86rem', color: 'var(--ink-soft)' }}>
+                <span style={{ color: 'var(--honey)', marginRight: 6 }}>★</span>
+                <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--muted)', marginRight: 8 }}>
+                  {log.age}岁
+                </span>
+                {log.text}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Farewell Note & Enshrine to Memorial Garden */}
+      <section className="paper-card bento-tile--pine panel-card" aria-label="安放至追思花园">
+        <div className="panel-title">
+          <span>写一句临别寄语 · 安放至追思花园</span>
+          <span className="editorial-kicker">MEMORIAL GARDEN</span>
+        </div>
+        <form onSubmit={handleEnshrineSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <textarea
+            className="editorial-textarea"
+            rows={2}
+            maxLength={160}
+            placeholder="为这一生留下一句临别的话，安放在追思馆中供后来者轻声阅读…"
+            value={farewell}
+            disabled={enshrined}
+            onChange={(e) => setFarewell(e.target.value)}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+              {enshrined
+                ? '已安放至本地追思馆，可在首页与追思馆中随时重逢。'
+                : '安放后可随时点亮烛光或随机遇见这段人生。'}
+            </span>
+            <button
+              type="submit"
+              className={`btn btn--sm ${enshrined ? 'btn--secondary' : 'btn--pine'}`}
+              disabled={enshrined}
+            >
+              {enshrined ? '已安放至追思馆 ✓' : '安放至追思馆'}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      {/* Final Comparison with the 4 Global Peers */}
+      <section className="paper-card panel-card" aria-label="同秒同伴结局对照">
+        <div className="panel-title">
+          <span>同秒降生的四位同伴</span>
+          <span className="editorial-kicker">COMPANIONS</span>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+          {life.peers.map((peer) => (
+            <div key={peer.id} className={`peer-mini-card ${peer.alive ? '' : 'peer-mini-card--dead'}`}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+                <strong>
+                  {peer.country.flag ? `${peer.country.flag} ` : ''}
+                  {peer.name}（{peer.country.name}）
+                </strong>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', color: peer.alive ? 'var(--pine)' : 'var(--muted)' }}>
+                  {peer.alive ? `仍在世 · ${peer.age}岁` : `享年 ${peer.deathAge ?? peer.age}岁`}
+                </span>
+              </div>
+              <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+                Q{peer.q} · {EDU_LABELS[peer.education]}
+                {peer.occupation ? ` · ${peer.occupation}` : ''}
+                {!peer.alive && peer.deathCause ? ` · ${peer.deathCause}` : ''}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Generational Legacy Card (if surviving child) */}
+      {hasHeir && (
+        <section className="paper-card bento-tile--blush panel-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <div style={{ fontFamily: 'var(--font-serif)', fontWeight: 700, fontSize: '1rem' }}>
+                🌱 代际传承 · 开启第 {life.generation + 1} 代人生
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: 2 }}>
+                以子女的视角继续写下家族故事，承接姓氏、部分积蓄与这片土地的回响。
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn--pine"
+              onClick={() => onStartHeirLife(selectedChildId ?? survivingChildren[0]?.id)}
+            >
+              以子女视角开启下一代（代际传承）
+            </button>
+          </div>
+          {survivingChildren.length > 1 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
+              <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>选择继承子女：</span>
+              {survivingChildren.map((ch) => {
+                const active = (selectedChildId ?? survivingChildren[0]?.id) === ch.id;
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    className="focus-chip"
+                    aria-pressed={active}
+                    onClick={() => setSelectedChildId(ch.id)}
+                  >
+                    {ch.name}（{ch.sex === 'M' ? '男' : '女'} · {ch.age}岁）
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Bottom Keepsake Actions */}
+      <footer className="floating-capsule-bar">
+        <button type="button" className="btn btn--secondary btn--sm" onClick={onReturnHome}>
+          ← 返回首页
+        </button>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn--pine btn--sm"
+            disabled={exportStatus === 'busy'}
+            onClick={handleDownloadPoster}
+          >
+            {exportStatus === 'busy'
+              ? '正在绘制纪念明信片…'
+              : exportStatus === 'done'
+                ? '已保存纪念明信片 (PNG)'
+                : '保存手账纪念明信片 (PNG)'}
+          </button>
+          <button type="button" className="btn btn--secondary btn--sm" onClick={onOpenMemorials}>
+            参观追思馆
+          </button>
+          <button type="button" className="btn btn--secondary btn--sm" onClick={onOpenArchive}>
+            前世档案馆
+          </button>
+          <button type="button" className="btn btn--primary" onClick={onStartNewLife}>
+            翻开新的一生 →
+          </button>
+        </div>
+      </footer>
+    </main>
+  );
+};

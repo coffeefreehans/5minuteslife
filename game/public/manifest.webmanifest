@@ -1,0 +1,11 @@
+{
+  "name": "5分钟人生 (5 Minutes Life · 80亿分之1)",
+  "short_name": "5分钟人生",
+  "description": "基于联合国与世界卫生组织真实统计数据的严肃社会学人生模拟器",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF6EE",
+  "theme_color": "#2E5A4C",
+  "lang": "zh-Hans",
+  "icons": []
+}

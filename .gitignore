@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+game/node_modules/
+
+# Production web build
+game/dist/
+
+# Android build & cache
+game/android/.gradle/
+game/android/build/
+game/android/app/build/
+game/android/.idea/
+game/android/*.iml
+game/android/app/*.iml
+game/android/local.properties
+.gradle/
+
+# iOS build & user states
+game/ios/App/build/
+game/ios/App/Pods/
+game/ios/App/.build/
+*.xcuserstate
+*.xcuserdatad
+*.xcbkptlist
+
+# Temporary logs & editor files
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,412 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import type {
+  CountryData,
+  DisplayCurrency,
+  LifeState,
+  RegionCode,
+} from '../types/game';
+import {
+  applyEraCountryAdjustments,
+  computeLogNormalIncome,
+  createSeededRng,
+  hashStringToSeed,
+} from '../engine';
+import {
+  GuillochePattern,
+  PixelPortrait,
+  WorldDotMap,
+  exportBirthCardPng,
+} from './visuals';
+
+interface BirthCertificateProps {
+  life: LifeState;
+  countries: CountryData[];
+  homeCountry?: CountryData;
+  currency: DisplayCurrency;
+  formatMoney: (usdPpp: number, currency: DisplayCurrency) => string;
+  resolvedTheme: 'light' | 'dark';
+  rolling: boolean;
+  onRollComplete: () => void;
+  onBeginLife: () => void;
+  onBack: () => void;
+}
+
+const REGION_NAMES: Record<RegionCode, string> = {
+  hi: '高收入经济体',
+  ssa: '撒哈拉以南非洲',
+  sa: '南亚',
+  eap: '东亚与太平洋',
+  lac: '拉丁美洲与加勒比',
+  mena: '中东与北非',
+  eca: '欧洲与中亚',
+};
+
+function formatProbability(prob: number): string {
+  if (!Number.isFinite(prob) || prob <= 0) return '< 0.01%';
+  const pct = prob * 100;
+  if (pct >= 1) return `${pct.toFixed(2)}%`;
+  if (pct >= 0.01) return `${pct.toFixed(3)}%`;
+  return '< 0.01%';
+}
+
+export const BirthCertificate: React.FC<BirthCertificateProps> = ({
+  life,
+  countries,
+  homeCountry,
+  currency,
+  formatMoney,
+  resolvedTheme,
+  rolling,
+  onRollComplete,
+  onBeginLife,
+  onBack,
+}) => {
+  const [rollIndex, setRollIndex] = useState(0);
+  const [rollStep, setRollStep] = useState(0);
+  const [exportState, setExportState] = useState<'idle' | 'busy' | 'done' | 'error'>('idle');
+
+  // Realistic deterministic household annual income for newborn's family (never $0)
+  const householdAnnualIncome = useMemo(() => {
+    if (life.income > 0) return life.income;
+    const eraCountry = applyEraCountryAdjustments(life.country, life.birthYear);
+    if (life.isRoyal) {
+      return Math.max(50000, Math.round(eraCountry.ppp * 12));
+    }
+    const rng = createSeededRng(hashStringToSeed(`${life.id}:hh-income`));
+    return Math.max(300, Math.round(computeLogNormalIncome(eraCountry, life.q, rng)));
+  }, [life.id, life.income, life.country, life.birthYear, life.q, life.isRoyal]);
+
+  useEffect(() => {
+    if (!rolling) return;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReduced || countries.length === 0) {
+      onRollComplete();
+      return;
+    }
+
+    const totalSteps = 14;
+    let step = 0;
+    let timerId: number | undefined;
+
+    const tick = () => {
+      step += 1;
+      setRollStep(step);
+      setRollIndex(Math.floor(Math.random() * countries.length));
+
+      if (step >= totalSteps) {
+        timerId = window.setTimeout(() => onRollComplete(), 220);
+        return;
+      }
+      timerId = window.setTimeout(tick, 50 + step * 14);
+    };
+
+    timerId = window.setTimeout(tick, 55);
+    return () => {
+      if (timerId !== undefined) window.clearTimeout(timerId);
+    };
+  }, [rolling, countries, onRollComplete]);
+
+  const handleShareBirthCard = async () => {
+    setExportState('busy');
+    try {
+      await exportBirthCardPng(life, homeCountry, currency, {
+        download: true,
+        theme: resolvedTheme,
+      });
+      setExportState('done');
+    } catch {
+      setExportState('error');
+    }
+  };
+
+  if (rolling) {
+    const preview = countries[rollIndex] ?? life.country;
+    return (
+      <main className="lottery-stage" aria-live="polite" aria-label="正在翻开新的人生扉页">
+        <span className="tag tag--pine">
+          正在全球 177 国中落笔 · {String(rollStep).padStart(2, '0')} / 14
+        </span>
+        <div className="lottery-reel">
+          <div className="lottery-country-name">
+            {preview.flag ? `${preview.flag} ` : ''}
+            {preview.name}
+          </div>
+          <div style={{ marginTop: 6, fontSize: '0.84rem', color: 'var(--muted)' }}>
+            {REGION_NAMES[preview.p]} · 预期寿命 {preview.le.toFixed(1)} 岁
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <button type="button" className="btn btn--secondary btn--sm" onClick={onBack}>
+            ← 返回首页
+          </button>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={onRollComplete}>
+            跳过抽签动画
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  const sexLabel = life.sex === 'M' ? '男' : '女';
+  const areaLabel = life.isUrban ? '城镇' : '乡村';
+  const showComparison = Boolean(homeCountry && homeCountry.id !== life.country.id);
+  const eraTitle =
+    life.birthYear < 2005
+      ? `过去的世界 · ${life.birthYear}年`
+      : life.birthYear > 2026
+        ? `未来的世界 · ${life.birthYear}年`
+        : `现在的世界 · ${life.birthYear}年`;
+  const lastAncestor = life.ancestors?.[life.ancestors.length - 1];
+
+  return (
+    <main style={{ display: 'flex', flexDirection: 'column', gap: 14 }} aria-label="人生扉页">
+      {/* Top Floating Pill Bar */}
+      <nav className="screen-back-bar" aria-label="扉页导航">
+        <button type="button" className="btn btn--secondary btn--sm" onClick={onBack}>
+          ← 返回首页
+        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span className="tag tag--pine">{eraTitle}</span>
+          {life.isDaily && <span className="tag tag--terracotta">今日同命人</span>}
+        </div>
+      </nav>
+
+      {life.generation > 1 && (
+        <div className="lineage-banner" role="status">
+          <div>
+            <strong>第 {life.generation} 代家族传承</strong>
+            {lastAncestor && (
+              <span>
+                {' '}· 承接先辈 {lastAncestor.name}（{lastAncestor.birthYear}年生，享年 {lastAncestor.deathAge} 岁）
+              </span>
+            )}
+          </div>
+          {life.inheritedWealth !== undefined && life.inheritedWealth > 0 && (
+            <span className="tag tag--honey">
+              继承家产 {formatMoney(life.inheritedWealth, currency)}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Open Two-Page Linen Journal Spread */}
+      <article className="journal-spread">
+        {/* LEFT PAGE: Polaroid Portrait & Family Sticky Notes */}
+        <section className="journal-page journal-page--left" aria-label="人物与家庭手记">
+          <GuillochePattern variant="certificate" theme={resolvedTheme} opacity={0.14} />
+
+          <div style={{ display: 'flex', gap: 18, alignItems: 'center', position: 'relative', zIndex: 2 }}>
+            <div className="polaroid-frame">
+              <span className="washi-tape" aria-hidden="true" />
+              <PixelPortrait
+                age={0}
+                sex={life.sex}
+                region={life.country.p}
+                q={life.q}
+                hl={life.hl}
+                h={life.h}
+                alive={true}
+                seed={life.id}
+                size={84}
+                theme={resolvedTheme}
+              />
+            </div>
+
+            <div style={{ minWidth: 0 }}>
+              <div className="editorial-kicker" style={{ color: 'var(--pine)' }}>
+                人生扉页 · CHAPTER 0
+              </div>
+              <h1 style={{ fontSize: '1.8rem', fontWeight: 700, lineHeight: 1.2, marginTop: 4 }}>
+                {life.name}
+              </h1>
+              <div style={{ fontSize: '0.88rem', color: 'var(--ink-soft)', marginTop: 4 }}>
+                {life.country.flag ? `${life.country.flag} ` : ''}
+                <strong>{life.country.name}</strong> · {areaLabel} · {sexLabel}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+                <span className="quintile-dots" aria-label={`家庭财富五分位第 ${life.q} 档`}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <span
+                      key={n}
+                      className={`quintile-dot ${n <= life.q ? 'quintile-dot--filled' : ''}`}
+                    />
+                  ))}
+                </span>
+                <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>财富第 Q{life.q} 档</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Innate Traits & Temperament Pills */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, position: 'relative', zIndex: 2 }}>
+            <span className="tag">{life.temperament}</span>
+            <span className="tag">{life.talentLabel}</span>
+            {life.generation > 1 && <span className="tag tag--honey">第 {life.generation} 代</span>}
+            {life.traits?.map((tr) => (
+              <span
+                key={tr.id}
+                className={`trait-chip ${tr.polarity ? `trait-chip--${tr.polarity}` : ''}`}
+                title={tr.description}
+              >
+                {tr.icon} {tr.name}
+              </span>
+            ))}
+            {life.caste && <span className="tag tag--terracotta">{life.caste}</span>}
+            {life.isRoyal && <span className="tag tag--honey">显赫王室血统</span>}
+          </div>
+
+          {/* Cozy Sticky-Note Grid */}
+          <div className="sticky-note-grid" style={{ position: 'relative', zIndex: 2 }}>
+            <div className="sticky-note">
+              <div className="sticky-note-label">初始家庭年收入（PPP）</div>
+              <div className="sticky-note-val" style={{ color: 'var(--pine)' }}>
+                {formatMoney(householdAnnualIncome, currency)} / 年
+              </div>
+            </div>
+            <div className="sticky-note">
+              <div className="sticky-note-label">降生此国概率</div>
+              <div className="sticky-note-val">{formatProbability(life.birthProbability)}</div>
+            </div>
+            <div className="sticky-note">
+              <div className="sticky-note-label">母亲</div>
+              <div className="sticky-note-val">
+                {life.family.mother.alive
+                  ? `${life.family.mother.age}岁 · ${life.family.mother.occupation}`
+                  : '分娩时不幸离世'}
+              </div>
+            </div>
+            <div className="sticky-note">
+              <div className="sticky-note-label">父亲</div>
+              <div className="sticky-note-val">
+                {life.family.father.alive
+                  ? `${life.family.father.age}岁 · ${life.family.father.occupation}`
+                  : '已不在人世'}
+              </div>
+            </div>
+            <div className="sticky-note">
+              <div className="sticky-note-label">居住与手足</div>
+              <div className="sticky-note-val">
+                {life.family.housingLabel} · 手足 {life.family.siblings} 人
+              </div>
+            </div>
+            <div className="sticky-note">
+              <div className="sticky-note-label">信仰与语言</div>
+              <div className="sticky-note-val">
+                {life.religion} · {life.country.languages}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* RIGHT PAGE: Place on Earth, Reality Comparison & 4 Same-Second Companions */}
+        <section className="journal-page" aria-label="地球坐标与同秒同伴">
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
+              <h2 style={{ fontSize: '1rem' }}>你在地球上的起点</h2>
+              <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
+                预期寿命 {life.targetLE.toFixed(1)} 岁 · 5岁死亡率 {life.country.u5.toFixed(1)}‰
+              </span>
+            </div>
+            <div className="map-frame">
+              <WorldDotMap
+                mode="pin"
+                countries={countries}
+                targetCountry={life.country}
+                homeCountry={homeCountry}
+                caption={`${life.country.name}（${life.country.lat.toFixed(1)}°, ${life.country.lon.toFixed(1)}°）`}
+                theme={resolvedTheme}
+                height={176}
+              />
+            </div>
+          </div>
+
+          {showComparison && homeCountry && (
+            <div>
+              <h3 style={{ fontSize: '0.9rem', marginBottom: 8 }}>
+                与你的现实起点对照（{homeCountry.name} → {life.country.name}）
+              </h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                <div className="sticky-note">
+                  <div className="sticky-note-label">预期寿命</div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>{homeCountry.le.toFixed(1)}岁</div>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--terracotta)' }}>
+                    {life.country.le.toFixed(1)}岁
+                  </div>
+                </div>
+                <div className="sticky-note">
+                  <div className="sticky-note-label">人均 GDP</div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+                    {formatMoney(homeCountry.ppp, currency)}
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--pine)' }}>
+                    {formatMoney(life.country.ppp, currency)}
+                  </div>
+                </div>
+                <div className="sticky-note">
+                  <div className="sticky-note-label">5岁死亡率</div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>{homeCountry.u5.toFixed(1)}‰</div>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--ink)' }}>
+                    {life.country.u5.toFixed(1)}‰
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div>
+            <h3 style={{ fontSize: '0.9rem', marginBottom: 8 }}>
+              同秒啼哭的四位地球同伴
+            </h3>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              {life.peers.map((peer) => (
+                <div key={peer.id} className="sticky-note">
+                  <div style={{ fontWeight: 600, fontSize: '0.84rem' }}>
+                    {peer.country.flag ? `${peer.country.flag} ` : ''}
+                    {peer.name}（{peer.sex === 'M' ? '男' : '女'}）
+                  </div>
+                  <div style={{ fontSize: '0.73rem', color: 'var(--muted)' }}>
+                    {peer.country.name} · {peer.isUrban ? '城镇' : '乡村'} · Q{peer.q}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      </article>
+
+      {/* Bottom Floating Capsule Action Bar */}
+      <footer className="floating-capsule-bar">
+        <button type="button" className="btn btn--secondary btn--sm" onClick={onBack}>
+          ← 返回首页
+        </button>
+
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn--pine"
+            disabled={exportState === 'busy'}
+            onClick={handleShareBirthCard}
+          >
+            {exportState === 'busy'
+              ? '正在绘照明信片…'
+              : exportState === 'done'
+                ? '已保存扉页明信片 (PNG)'
+                : '保存扉页明信片 (PNG)'}
+          </button>
+          <button
+            type="button"
+            className="btn btn--primary"
+            style={{ padding: '10px 26px', fontSize: '0.98rem' }}
+            onClick={onBeginLife}
+          >
+            翻开这一生 →
+          </button>
+        </div>
+      </footer>
+    </main>
+  );
+};

@@ -1,0 +1,168 @@
+/* Design Tokens for "5分钟人生 (5 Minutes Life)"
+ * Tactile Linen Journal & Bento Cards Aesthetic (温暖亚麻手账 + 便当盒风)
+ * Light: Warm Linen Journal / Dark: Cozy Walnut Study
+ */
+
+:root,
+[data-theme='light'] {
+  /* Warm Linen Surfaces */
+  --paper: #faf6ee;
+  --paper-card: #fffdf9;
+  --paper-elevated: #fffefb;
+  --paper-inset: #f3ece0;
+  --paper-warm: #f7f0e3;
+  --paper-blush: #fbf0ea;
+  --paper-pine-tint: #eef4f1;
+  --hud-bg: rgba(250, 246, 238, 0.88);
+  --dock-bg: rgba(255, 253, 249, 0.92);
+
+  /* Warm Charcoal Ink & Neutrals */
+  --ink: #26231f;
+  --ink-soft: #433d36;
+  --muted: #6e665d;
+  --muted-light: #968c81;
+
+  /* Primary Brand: Forest Pine Green */
+  --pine: #2e5a4c;
+  --pine-hover: #24493d;
+  --pine-soft: rgba(46, 90, 76, 0.1);
+  --pine-border: rgba(46, 90, 76, 0.28);
+
+  /* Warm Accent: Terracotta Orange */
+  --terracotta: #d46a43;
+  --terracotta-hover: #be5a35;
+  --terracotta-soft: rgba(212, 106, 67, 0.12);
+  --terracotta-border: rgba(212, 106, 67, 0.34);
+
+  /* Secondary Organic Accents */
+  --honey: #c8943e;
+  --honey-soft: rgba(200, 148, 62, 0.14);
+  --honey-border: rgba(200, 148, 62, 0.34);
+  --sage-blue: #5b7e8a;
+  --sage-blue-soft: rgba(91, 126, 138, 0.13);
+  --clay-rose: #c76b6b;
+  --clay-rose-soft: rgba(199, 107, 107, 0.12);
+
+  /* Legacy Semantic Aliases (remapped cleanly to Forest Pine / Terracotta — zero old crimson!) */
+  --vermilion: var(--terracotta);
+  --vermilion-hover: var(--terracotta-hover);
+  --vermilion-soft: var(--terracotta-soft);
+  --vermilion-border: var(--terracotta-border);
+  --teal: var(--pine);
+  --teal-soft: var(--pine-soft);
+  --teal-border: var(--pine-border);
+  --jade: var(--pine);
+  --gold: var(--honey);
+  --gold-soft: var(--honey-soft);
+  --indigo: var(--sage-blue);
+  --indigo-soft: var(--sage-blue-soft);
+  --rose: var(--clay-rose);
+
+  /* Hairline Organic Borders */
+  --rule: rgba(38, 35, 31, 0.09);
+  --rule-subtle: rgba(38, 35, 31, 0.06);
+  --rule-strong: rgba(38, 35, 31, 0.18);
+
+  /* Cozy Organic Typography */
+  --font-serif: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+  --font-sans: 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Menlo, Consolas, monospace;
+
+  /* Tactile Radii */
+  --radius-xs: 10px;
+  --radius-sm: 14px;
+  --radius-md: 18px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+
+  /* Layout */
+  --container-max: 1200px;
+  --container-dashboard: 1240px;
+  --container-reading: 960px;
+
+  /* Soft Layered Paper Shadows */
+  --shadow-card: 0 2px 6px rgba(38, 35, 31, 0.03), 0 8px 28px rgba(38, 35, 31, 0.06);
+  --shadow-hover: 0 4px 12px rgba(38, 35, 31, 0.06), 0 14px 34px rgba(38, 35, 31, 0.09);
+  --shadow-dock: 0 10px 36px rgba(38, 35, 31, 0.14), 0 2px 8px rgba(38, 35, 31, 0.06);
+  --shadow-modal: 0 24px 64px rgba(38, 35, 31, 0.22), 0 4px 14px rgba(38, 35, 31, 0.08);
+  --backdrop: rgba(32, 28, 23, 0.45);
+
+  /* Transitions */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 160ms;
+  --dur-med: 280ms;
+  --dur-slow: 460ms;
+}
+
+[data-theme='dark'] {
+  /* Cozy Walnut Study Lamp Surfaces */
+  --paper: #191714;
+  --paper-card: #23201c;
+  --paper-elevated: #2a2621;
+  --paper-inset: #2c2822;
+  --paper-warm: #28231d;
+  --paper-blush: #2e231e;
+  --paper-pine-tint: #1e2824;
+  --hud-bg: rgba(25, 23, 20, 0.88);
+  --dock-bg: rgba(35, 32, 28, 0.92);
+
+  /* Warm Cream Ink */
+  --ink: #efe9de;
+  --ink-soft: #d5ccc0;
+  --muted: #a89f94;
+  --muted-light: #7c746b;
+
+  /* Dark-Tuned Forest Pine & Terracotta */
+  --pine: #5ea38c;
+  --pine-hover: #70b59e;
+  --pine-soft: rgba(94, 163, 140, 0.16);
+  --pine-border: rgba(94, 163, 140, 0.36);
+
+  --terracotta: #e8845e;
+  --terracotta-hover: #f29572;
+  --terracotta-soft: rgba(232, 132, 94, 0.16);
+  --terracotta-border: rgba(232, 132, 94, 0.38);
+
+  --honey: #dfb05c;
+  --honey-soft: rgba(223, 176, 92, 0.16);
+  --honey-border: rgba(223, 176, 92, 0.36);
+  --sage-blue: #84aebd;
+  --sage-blue-soft: rgba(132, 174, 189, 0.16);
+  --clay-rose: #d98787;
+  --clay-rose-soft: rgba(217, 135, 135, 0.16);
+
+  --vermilion: var(--terracotta);
+  --vermilion-hover: var(--terracotta-hover);
+  --vermilion-soft: var(--terracotta-soft);
+  --vermilion-border: var(--terracotta-border);
+  --teal: var(--pine);
+  --teal-soft: var(--pine-soft);
+  --teal-border: var(--pine-border);
+  --jade: var(--pine);
+  --gold: var(--honey);
+  --gold-soft: var(--honey-soft);
+  --indigo: var(--sage-blue);
+  --indigo-soft: var(--sage-blue-soft);
+  --rose: var(--clay-rose);
+
+  /* Warm Borders */
+  --rule: rgba(239, 233, 222, 0.1);
+  --rule-subtle: rgba(239, 233, 222, 0.06);
+  --rule-strong: rgba(239, 233, 222, 0.2);
+
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.26), 0 10px 30px rgba(0, 0, 0, 0.24);
+  --shadow-hover: 0 6px 18px rgba(0, 0, 0, 0.34), 0 14px 36px rgba(0, 0, 0, 0.3);
+  --shadow-dock: 0 12px 40px rgba(0, 0, 0, 0.5);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.62);
+  --backdrop: rgba(10, 9, 7, 0.72);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  [data-theme='light'],
+  [data-theme='dark'] {
+    --dur-fast: 0ms;
+    --dur-med: 0ms;
+    --dur-slow: 0ms;
+  }
+}
