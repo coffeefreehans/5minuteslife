@@ -10,6 +10,8 @@ import {
   computeLogNormalIncome,
   createSeededRng,
   hashStringToSeed,
+  TOTEM_BEASTS,
+  FAMILY_MOTTOS,
 } from '../engine';
 import {
   GuillochePattern,
@@ -166,6 +168,9 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
         : `${t('landing.eraNow')} · ${life.birthYear}`;
   const lastAncestor = life.ancestors?.[life.ancestors.length - 1];
 
+  const beastMeta = TOTEM_BEASTS.find((b) => b.id === life.totem?.beast);
+  const mottoMeta = FAMILY_MOTTOS.find((m) => m.id === life.totem?.motto);
+
   return (
     <main style={{ display: 'flex', flexDirection: 'column', gap: 14 }} aria-label="人生扉页">
       {/* Top Floating Pill Bar */}
@@ -189,23 +194,52 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
         </div>
       </nav>
 
-      {life.generation > 1 && (
-        <div className="lineage-banner" role="status">
-          <div>
+      {life.generation > 1 ? (
+        <div className="lineage-banner" role="status" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {life.totem && (
+              <span className="tag tag--pine" style={{ fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <span>{beastMeta?.symbol || '🛡️'}</span>
+                <span>{life.dynastyName || '家族传承'}</span>
+              </span>
+            )}
             <strong>第 {life.generation} 代家族传承</strong>
             {lastAncestor && (
-              <span>
-                {' '}· 承接先辈 {lastAncestor.name}（{lastAncestor.birthYear}年生，享年 {lastAncestor.deathAge} 岁）
+              <span style={{ color: 'var(--ink-soft)' }}>
+                · 承接先辈 <strong>{lastAncestor.name}</strong>（{lastAncestor.birthYear}年生，享年 {lastAncestor.deathAge} 岁）
               </span>
             )}
           </div>
-          {life.inheritedWealth !== undefined && life.inheritedWealth > 0 && (
-            <span className="tag tag--honey">
-              继承家产 {formatMoney(life.inheritedWealth, currency)}
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            {mottoMeta && (
+              <span className="tag tag--ghost" style={{ fontSize: '0.78rem' }}>
+                祖训：{mottoMeta.mottoText}
+              </span>
+            )}
+            {life.inheritedWealth !== undefined && life.inheritedWealth > 0 && (
+              <span className="tag tag--honey">
+                继承家产 {formatMoney(life.inheritedWealth, currency)}
+              </span>
+            )}
+          </div>
+        </div>
+      ) : life.dynastyName ? (
+        <div className="lineage-banner" role="status" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span className="tag tag--pine" style={{ fontWeight: 700 }}>
+              {beastMeta?.symbol || '🌱'} {life.dynastyName}
+            </span>
+            <span style={{ fontSize: '0.86rem', color: 'var(--ink-soft)' }}>
+              第一代开山立派始祖 · 开拓基业，福佑后世
+            </span>
+          </div>
+          {mottoMeta && (
+            <span className="tag tag--ghost" style={{ fontSize: '0.78rem' }}>
+              立家之训：{mottoMeta.mottoText}
             </span>
           )}
         </div>
-      )}
+      ) : null}
 
       {/* Open Two-Page Linen Journal Spread */}
       <article className="journal-spread">

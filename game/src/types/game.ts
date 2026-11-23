@@ -435,6 +435,84 @@ export interface AncestorRecord {
   grainTitle?: string;
 }
 
+// ===== Dynasty & Family Tree System (家族谱系与图腾系统) =====
+
+export type TotemBeast =
+  | 'dragon'    // 苍龙 (兴盛、威严)
+  | 'phoenix'   // 丹凤 (浴火、仁德)
+  | 'tiger'     // 猛虎 (刚毅、进取)
+  | 'eagle'     // 苍鹰 (远见、自由)
+  | 'lion'      // 雄狮 (荣耀、领袖)
+  | 'wolf'      // 独狼 (坚韧、忠诚)
+  | 'elephant'  // 灵象 (厚重、长寿)
+  | 'tree'      // 苍松 / 生命之树 (扎根、繁衍)
+  | 'anchor';   // 罗盘与铁锚 (开拓、商贸)
+
+export type FamilyMotto =
+  | 'scholarship'   // 崇文重教 (学识与智商加成)
+  | 'commerce'      // 耕读经商 (商业与资本加成)
+  | 'resilience'    // 坚韧克己 (健康与寿命加成)
+  | 'philanthropy'  // 仁爱博施 (人脉与幸福感加成)
+  | 'harmony';      // 和睦兴家 (家庭凝聚与代际资产传承加成)
+
+export interface DynastyTotem {
+  beast: TotemBeast;
+  crestColor: string;
+  rank: number; // 1: 寒门草创, 2: 耕读铜印, 3: 地方银桂, 4: 州郡金曜, 5: 百年世家
+  prestige: number; // 家族声望点数
+  motto: FamilyMotto;
+}
+
+export interface DynastyHeirloom {
+  id: string;
+  name: string;
+  description: string;
+  generationAcquired: number;
+  originOwner: string;
+  category: 'token' | 'book' | 'relic' | 'deed' | 'medal';
+  buffDescription: string;
+}
+
+export interface DynastyMemberNode {
+  id: string;
+  parentId?: string;
+  generation: number;
+  name: string;
+  sex: Gender;
+  birthYear: number;
+  deathYear?: number;
+  deathAge?: number;
+  countryId: string;
+  countryName: string;
+  countryFlag: string;
+  occupation: string;
+  highestEdu: EducationLevel;
+  finalWealth: number;
+  deathCause?: string;
+  grainTitle?: string;
+  childrenCount: number;
+  isPlayerPlayed: boolean;
+  epitaph?: string;
+}
+
+export interface DynastyState {
+  id: string;
+  name: string; // e.g. "陈氏家族" / "Santos Family"
+  originCountryId: string;
+  originCountryName: string;
+  foundedYear: number;
+  currentGeneration: number;
+  totem: DynastyTotem;
+  vault: number; // 家族信托金库 (USD PPP)
+  heirlooms: DynastyHeirloom[];
+  tree: DynastyMemberNode[];
+  hallOfFame: {
+    longestLived?: { name: string; age: number; gen: number; countryName: string };
+    wealthiest?: { name: string; wealth: number; gen: number; countryName: string };
+    highestEdu?: { name: string; edu: string; gen: number; countryName: string };
+  };
+}
+
 export interface GlobalVillageSlot {
   slotIndex: number; // 0..99
   life?: ArchivedLife;
@@ -658,6 +736,8 @@ export interface LifeState {
   relations: PersonRelation[];
   generation: number;
   lineageId: string;
+  dynastyName?: string;
+  totem?: DynastyTotem;
   ancestors: AncestorRecord[];
   inheritedWealth?: number;
 

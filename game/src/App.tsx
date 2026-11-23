@@ -69,6 +69,9 @@ import { CareModal } from './components/CareModal';
 import { EraExplorerModal } from './components/EraExplorerModal';
 import { GlobalVillageModal } from './components/GlobalVillageModal';
 import { LanguageModal } from './components/LanguageModal';
+import { DynastyModal } from './components/DynastyModal';
+import { loadDynasty, recordLifeEndInDynasty, createInitialDynasty } from './engine/dynasty';
+import type { DynastyState } from './types/game';
 
 function sanitizeSpeed(val: number): PlaybackSpeed {
   if (val === 1 || val === 2 || val === 4 || val === 8 || val === 12 || val === 16) {
@@ -121,6 +124,8 @@ export const App: React.FC = () => {
   const [countryStatsOpen, setCountryStatsOpen] = useState(false);
   const [careOpen, setCareOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
+  const [dynastyModalOpen, setDynastyModalOpen] = useState(false);
+  const [dynasty, setDynasty] = useState<DynastyState | null>(() => loadDynasty());
   const [eraExplorerOpen, setEraExplorerOpen] = useState(false);
   const [globalVillageOpen, setGlobalVillageOpen] = useState(false);
   const [memorialOpen, setMemorialOpen] = useState(false);
@@ -278,6 +283,12 @@ export const App: React.FC = () => {
         softMode,
         pace,
       });
+
+      const initialDyn = createInitialDynasty(newLife);
+      setDynasty(initialDyn);
+      newLife.dynastyName = initialDyn.name;
+      newLife.totem = initialDyn.totem;
+
       setLife(newLife);
       setPendingDecision(null);
       setPendingReflection(null);
@@ -308,6 +319,9 @@ export const App: React.FC = () => {
     (childRelationId?: string) => {
       if (!life) return;
       soundscape.unlock();
+      const updatedDynasty = recordLifeEndInDynasty(life);
+      setDynasty(updatedDynasty);
+
       const heir = createHeirLife(life, childRelationId);
       setLife(heir);
       setPendingDecision(null);
@@ -700,6 +714,7 @@ export const App: React.FC = () => {
           onOpenRandomMemorial={handleOpenRandomMemorial}
           onOpenCare={() => setCareOpen(true)}
           onOpenLanguage={() => setLanguageOpen(true)}
+          onOpenDynasty={() => setDynastyModalOpen(true)}
         />
       )}
 
@@ -758,6 +773,7 @@ export const App: React.FC = () => {
             onToggleTheme={handleToggleTheme}
             onReturnHome={handleReturnHome}
             onOpenLanguage={() => setLanguageOpen(true)}
+            onOpenDynasty={() => setDynastyModalOpen(true)}
           />
         )}
 
@@ -776,6 +792,7 @@ export const App: React.FC = () => {
             refreshArchive();
             setArchiveOpen(true);
           }}
+          onOpenDynasty={() => setDynastyModalOpen(true)}
         />
       )}
 
@@ -844,6 +861,15 @@ export const App: React.FC = () => {
       <LanguageModal
         open={languageOpen}
         onClose={() => setLanguageOpen(false)}
+      />
+
+      <DynastyModal
+        open={dynastyModalOpen}
+        dynasty={dynasty}
+        activeMemberId={life?.id}
+        resolvedTheme={resolvedTheme}
+        onClose={() => setDynastyModalOpen(false)}
+        onUpdateDynasty={setDynasty}
       />
     </div>
   );

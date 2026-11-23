@@ -62,6 +62,7 @@ interface TimelineScreenProps {
   onToggleTheme: () => void;
   onReturnHome: () => void;
   onOpenLanguage?: () => void;
+  onOpenDynasty?: () => void;
 }
 
 const SPEEDS: PlaybackSpeed[] = [1, 2, 4, 8, 16];
@@ -209,6 +210,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   onToggleTheme,
   onReturnHome,
   onOpenLanguage,
+  onOpenDynasty,
 }) => {
   const { t, meta, tCountry } = useI18n();
   const [activeTab, setActiveTab] = useState<StoryTab>('story');
@@ -335,6 +337,19 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               <span className="bookmark-brand-accent">5</span>{t('nav.brand').replace(/^5\s*/, '')}
             </span>
           </span>
+
+          {onOpenDynasty && (
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
+              onClick={onOpenDynasty}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 10px' }}
+              title="查看家族宗祠与历代族谱"
+            >
+              <span>🌳</span>
+              <span style={{ fontWeight: 700 }}>第 {life.generation} 代家族</span>
+            </button>
+          )}
 
           <div className="age-year-pill">
             <span className="age-pill-num">{life.age} {t('timeline.ageSuffix')}</span>

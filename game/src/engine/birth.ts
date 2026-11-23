@@ -831,7 +831,7 @@ export function createHeirLife(
   const lineageId = parentState.lineageId || `lin-${parentState.id}`;
   const eraBucket = resolveEraBucket(heirBirthYear);
 
-  return createNewLife(parentState.mode, {
+  const heirLife = createNewLife(parentState.mode, {
     countryId: parentState.country.id,
     era: eraBucket,
     birthYear: heirBirthYear,
@@ -852,6 +852,11 @@ export function createHeirLife(
     parentOccupation: parentState.occupation,
     parentEducation: parentState.education,
   });
+
+  heirLife.dynastyName = parentState.dynastyName;
+  heirLife.totem = parentState.totem;
+
+  return heirLife;
 }
 
 /**

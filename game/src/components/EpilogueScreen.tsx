@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type {
   CountryData,
   DisplayCurrency,
@@ -9,6 +9,11 @@ import { getDailyChoiceDistribution } from '../engine';
 import { GrainFlowerSVG } from './GrainFlowerSVG';
 import { LifeMapGrid, exportEpiloguePosterPng } from './visuals';
 import { useI18n } from '../i18n';
+import {
+  getSuccessionCandidates,
+  loadDynasty,
+  recordLifeEndInDynasty,
+} from '../engine/dynasty';
 
 interface EpilogueScreenProps {
   life: LifeState;
@@ -21,6 +26,7 @@ interface EpilogueScreenProps {
   onReturnHome: () => void;
   onOpenMemorials: () => void;
   onOpenArchive: () => void;
+  onOpenDynasty?: () => void;
 }
 
 const EDU_LABELS: Record<EducationLevel, string> = {
@@ -43,18 +49,22 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
   onReturnHome,
   onOpenMemorials,
   onOpenArchive,
+  onOpenDynasty,
 }) => {
   const { t, tCountry } = useI18n();
   const [farewell, setFarewell] = useState(life.farewellNote ?? '');
   const [enshrined, setEnshrined] = useState(false);
   const [exportStatus, setExportStatus] = useState<'idle' | 'busy' | 'done' | 'error'>('idle');
-  const [selectedChildId, setSelectedChildId] = useState<string | undefined>(undefined);
 
-  const survivingChildren = useMemo(
-    () => (life.relations ?? []).filter((r) => r.role === 'child' && r.alive),
-    [life.relations]
-  );
-  const hasHeir = survivingChildren.length > 0 || life.family.children > 0;
+  useEffect(() => {
+    // Record death into dynasty
+    recordLifeEndInDynasty(life);
+  }, [life.id]);
+
+  const candidates = useMemo(() => getSuccessionCandidates(life), [life]);
+  const [selectedCandidateId, setSelectedCandidateId] = useState<string>(() => candidates[0]?.id);
+  const chosenCandidate = candidates.find((c) => c.id === selectedCandidateId) || candidates[0];
+  const dynasty = useMemo(() => loadDynasty(life.lineageId), [life.lineageId, life.id]);
   const grainResult = life.grainResult;
 
   const starredLogs = useMemo(() => life.logs.filter((l) => l.starred), [life.logs]);
@@ -387,47 +397,87 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
         </div>
       </section>
 
-      {/* Generational Legacy Card (if surviving child) */}
-      {hasHeir && (
-        <section className="paper-card bento-tile--blush panel-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <div>
-              <div style={{ fontFamily: 'var(--font-serif)', fontWeight: 700, fontSize: '1rem' }}>
-                🌱 代际传承 · 开启第 {life.generation + 1} 代人生
-              </div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: 2 }}>
-                以子女的视角继续写下家族故事，承接姓氏、部分积蓄与这片土地的回响。
-              </div>
+      {/* Generational Dynasty Succession Card */}
+      <section className="paper-card bento-tile--blush panel-card" aria-label="家族代际传承">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: '1.2rem' }}>🌳</span>
+              <strong style={{ fontFamily: 'var(--font-serif)', fontSize: '1.06rem' }}>
+                {dynasty?.name || '家族传承'} · 开启第 {life.generation + 1} 代
+              </strong>
+              {dynasty?.totem && (
+                <span className="tag tag--honey">
+                  图腾声望 {dynasty.totem.prestige} pt
+                </span>
+              )}
             </div>
+            <div style={{ fontSize: '0.8rem', color: 'var(--muted)', marginTop: 3 }}>
+              一代接着一代延续香火。选择一位后代接棒家族大印，承接姓氏、家族金库底蕴与传家宝。
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {onOpenDynasty && (
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={onOpenDynasty}
+              >
+                🌳 查阅家族族谱与图腾
+              </button>
+            )}
             <button
               type="button"
               className="btn btn--pine"
-              onClick={() => onStartHeirLife(selectedChildId ?? survivingChildren[0]?.id)}
+              style={{ fontWeight: 700 }}
+              onClick={() => onStartHeirLife(chosenCandidate?.id)}
             >
-              以子女视角开启下一代（代际传承）
+              以【{chosenCandidate?.name}】接续家族香火 →
             </button>
           </div>
-          {survivingChildren.length > 1 && (
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
-              <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>选择继承子女：</span>
-              {survivingChildren.map((ch) => {
-                const active = (selectedChildId ?? survivingChildren[0]?.id) === ch.id;
-                return (
-                  <button
-                    key={ch.id}
-                    type="button"
-                    className="focus-chip"
-                    aria-pressed={active}
-                    onClick={() => setSelectedChildId(ch.id)}
-                  >
-                    {ch.name}（{ch.sex === 'M' ? '男' : '女'} · {ch.age}岁）
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      )}
+        </div>
+
+        {/* Candidate Heirs Grid */}
+        <div style={{ marginTop: 12 }}>
+          <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginBottom: 8 }}>
+            敕选家族继承人（点击挑选你希望在下一代扮演的后嗣）：
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+            {candidates.map((cand) => {
+              const active = (chosenCandidate?.id) === cand.id;
+              return (
+                <div
+                  key={cand.id}
+                  onClick={() => setSelectedCandidateId(cand.id)}
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 'var(--radius-xs)',
+                    border: active ? '2px solid var(--forest, #2E5A4C)' : '1px solid var(--rule)',
+                    background: active ? 'var(--paper, #FAF6EE)' : 'var(--paper-elevated, #FFFDF9)',
+                    boxShadow: active ? '0 2px 8px rgba(46,90,76,0.15)' : 'none',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ fontSize: '0.92rem', color: 'var(--ink)' }}>
+                      {cand.name}（{cand.sex === 'M' ? '男' : '女'} · {cand.age}岁）
+                    </strong>
+                    {active && <span style={{ color: 'var(--forest)', fontWeight: 800 }}>✓ 选定</span>}
+                  </div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--muted)', marginTop: 4 }}>
+                    {cand.occupation} · {cand.personality}
+                  </div>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--terracotta)', marginTop: 4 }}>
+                    ✦ 特质：{cand.talentLabel}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
 
       {/* Bottom Keepsake Actions */}
       <footer className="floating-capsule-bar">

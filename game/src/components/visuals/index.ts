@@ -24,3 +24,6 @@ export type { WorldEraExplorerChartProps } from './WorldEraExplorerChart';
 
 export { exportBirthCardPng, exportEpiloguePosterPng } from './PosterExporter';
 export type { PosterExportOptions } from './PosterExporter';
+
+export { DynastyTotemSVG } from './DynastyTotemSVG';
+export { DynastyTreeGraph } from './DynastyTreeGraph';

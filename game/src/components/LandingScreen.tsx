@@ -47,6 +47,7 @@ interface LandingScreenProps {
   onOpenRandomMemorial: () => void;
   onOpenCare: () => void;
   onOpenLanguage?: () => void;
+  onOpenDynasty?: () => void;
 }
 
 const CURRENCIES: Array<{ id: DisplayCurrency; label: string }> = [
@@ -91,6 +92,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
   onOpenRandomMemorial,
   onOpenCare,
   onOpenLanguage,
+  onOpenDynasty,
 }) => {
   const { t, meta, tCountry } = useI18n();
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -154,6 +156,11 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
               style={{ fontWeight: 600 }}
             >
               🌐 {meta.nativeName}
+            </button>
+          )}
+          {onOpenDynasty && (
+            <button type="button" className="btn btn--ghost btn--sm" onClick={onOpenDynasty}>
+              🌳 家族宗祠
             </button>
           )}
           <button type="button" className="btn btn--ghost btn--sm" onClick={onOpenGlobalVillage}>
