@@ -336,7 +336,7 @@ export function createInitialDynasty(
  * 3. Update the node in the family tree.
  * 4. Check for totem rank upgrades and heirlooms.
  */
-export function recordLifeEndInDynasty(life: LifeState): DynastyState {
+export function recordLifeEndInDynasty(life: LifeState, chosenHeirId?: string): DynastyState {
   let dynasty = loadDynasty(life.lineageId);
   if (!dynasty) {
     dynasty = createInitialDynasty(life);
@@ -361,6 +361,16 @@ export function recordLifeEndInDynasty(life: LifeState): DynastyState {
   const vaultDeposit = Math.round(netWorth * 0.2);
   const updatedVault = dynasty.vault + vaultDeposit;
 
+  // Resolve direct parentId for current life
+  const directParentId =
+    life.parentId ||
+    (life.ancestors && life.ancestors.length > 0
+      ? life.ancestors[life.ancestors.length - 1].id
+      : undefined) ||
+    (life.generation > 1
+      ? dynasty.tree.find((n) => n.generation === life.generation - 1 && n.isPlayerPlayed)?.id
+      : undefined);
+
   // Update or insert tree node
   const existingNodeIdx = dynasty.tree.findIndex((n) => n.id === life.id);
   const epitaph = life.isPeacefulSleep
@@ -369,7 +379,7 @@ export function recordLifeEndInDynasty(life: LifeState): DynastyState {
 
   const updatedNode: DynastyMemberNode = {
     id: life.id,
-    parentId: life.ancestors && life.ancestors.length > 0 ? `parent-gen-${life.generation - 1}` : undefined,
+    parentId: directParentId,
     generation: life.generation || 1,
     name: life.name,
     sex: life.sex,
@@ -394,6 +404,46 @@ export function recordLifeEndInDynasty(life: LifeState): DynastyState {
     newTree[existingNodeIdx] = updatedNode;
   } else {
     newTree.push(updatedNode);
+  }
+
+  // Register candidate children / branch nodes under this life
+  const candidates = getSuccessionCandidates(life);
+  for (const candidate of candidates) {
+    const isChosen = Boolean(chosenHeirId && candidate.id === chosenHeirId);
+    const existingChildIdx = newTree.findIndex((n) => n.id === candidate.id);
+    const childNode: DynastyMemberNode = {
+      id: candidate.id,
+      parentId: life.id,
+      generation: (life.generation || 1) + 1,
+      name: candidate.name,
+      sex: candidate.sex,
+      birthYear: candidate.birthYear,
+      deathYear: undefined,
+      deathAge: undefined,
+      countryId: life.country.id,
+      countryName: life.country.name,
+      countryFlag: life.country.flag || '🏳️',
+      occupation: candidate.occupation,
+      highestEdu: 'primary',
+      finalWealth: isChosen ? Math.round(netWorth * 0.35) : 0,
+      deathCause: undefined,
+      grainTitle: undefined,
+      childrenCount: 0,
+      isPlayerPlayed: isChosen,
+      epitaph: isChosen
+        ? `第 ${(life.generation || 1) + 1} 代继位宗主，承接先辈基业。`
+        : `第 ${(life.generation || 1) + 1} 代宗族支系（${candidate.personality}）。`,
+    };
+
+    if (existingChildIdx >= 0) {
+      newTree[existingChildIdx] = {
+        ...newTree[existingChildIdx],
+        parentId: life.id,
+        isPlayerPlayed: isChosen || newTree[existingChildIdx].isPlayerPlayed,
+      };
+    } else {
+      newTree.push(childNode);
+    }
   }
 
   // Update Hall of Fame

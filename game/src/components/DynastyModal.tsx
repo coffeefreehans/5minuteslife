@@ -124,7 +124,7 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
             onClick={() => setActiveTab('tree')}
             style={{ padding: '8px 16px', fontSize: '0.88rem' }}
           >
-            📜 历代族谱长卷 ({currentDynasty.tree.length}人)
+            🌲 历代族谱世系树 ({currentDynasty.tree.length}人)
           </button>
           <button
             type="button"
@@ -159,9 +159,9 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <div>
-                  <h3 style={{ fontSize: '1rem', margin: 0 }}>血脉传承世系图</h3>
+                  <h3 style={{ fontSize: '1rem', margin: 0 }}>百年宗脉世系之树</h3>
                   <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: 2 }}>
-                    自始祖于 {currentDynasty.foundedYear} 年扎根 {currentDynasty.originCountryName} 以来，已绵延 {currentDynasty.currentGeneration} 代人。点击任意先祖可查看生平碑铭。
+                    自始祖于 {currentDynasty.foundedYear} 年扎根 {currentDynasty.originCountryName} 以来，已绵延 {currentDynasty.currentGeneration} 代人。如树枝由上往下延展分叉，点击任意宗亲可查看生平碑铭。
                   </div>
                 </div>
                 <span className="tag tag--honey">

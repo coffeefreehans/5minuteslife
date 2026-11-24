@@ -426,6 +426,7 @@ export interface RelationActionDef {
 }
 
 export interface AncestorRecord {
+  id?: string;
   name: string;
   birthYear: number;
   deathAge: number;
@@ -736,6 +737,7 @@ export interface LifeState {
   relations: PersonRelation[];
   generation: number;
   lineageId: string;
+  parentId?: string;
   dynastyName?: string;
   totem?: DynastyTotem;
   ancestors: AncestorRecord[];

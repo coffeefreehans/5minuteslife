@@ -817,6 +817,7 @@ export function createHeirLife(
       : undefined;
 
   const parentRecord: AncestorRecord = {
+    id: parentState.id,
     name: parentState.name,
     birthYear: parentState.birthYear,
     deathAge: parentState.age,
@@ -853,6 +854,10 @@ export function createHeirLife(
     parentEducation: parentState.education,
   });
 
+  if (chosenChild?.id) {
+    heirLife.id = chosenChild.id;
+  }
+  heirLife.parentId = parentState.id;
   heirLife.dynastyName = parentState.dynastyName;
   heirLife.totem = parentState.totem;
 

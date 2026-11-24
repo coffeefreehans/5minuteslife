@@ -319,7 +319,7 @@ export const App: React.FC = () => {
     (childRelationId?: string) => {
       if (!life) return;
       soundscape.unlock();
-      const updatedDynasty = recordLifeEndInDynasty(life);
+      const updatedDynasty = recordLifeEndInDynasty(life, childRelationId);
       setDynasty(updatedDynasty);
 
       const heir = createHeirLife(life, childRelationId);
