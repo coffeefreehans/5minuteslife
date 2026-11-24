@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { DynastyMemberNode } from '../../types/game';
 import { PixelPortrait } from './PixelPortrait';
 
@@ -16,13 +16,14 @@ interface NodeLayoutPos {
   isRoot: boolean;
   isDirectLineage: boolean;
   branchOrder: number;
+  subtreeWidth: number;
 }
 
-const CARD_W = 200;
-const CARD_H = 94;
-const GAP_X = 36;
-const LEVEL_H = 176;
-const TOP_OFFSET = 100;
+const CARD_W = 216;
+const CARD_H = 108;
+const GAP_X = 40;
+const LEVEL_H = 186;
+const TOP_OFFSET = 112;
 
 export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
   tree,
@@ -30,6 +31,7 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
   theme = 'light',
   onSelectMember,
 }) => {
+  const containerRef = useRef<HTMLDivElement>(null);
   const [selectedNode, setSelectedNode] = useState<DynastyMemberNode | null>(null);
   const [viewMode, setViewMode] = useState<'branch' | 'scroll'>('branch');
   const [zoomScale, setZoomScale] = useState<number>(1);
@@ -83,7 +85,7 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
   }, [tree, activeMemberId]);
 
   // 2. Compute tree layout coordinates (X, Y for each node)
-  const { positions, canvasWidth, canvasHeight, connections } = useMemo(() => {
+  const { positions, canvasWidth, canvasHeight, connections, rootCenterX } = useMemo(() => {
     // Helper to calculate subtree width
     const subtreeWidthMemo = new Map<string, number>();
     const getSubtreeWidth = (nodeId: string): number => {
@@ -101,6 +103,11 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
       subtreeWidthMemo.set(nodeId, finalW);
       return finalW;
     };
+
+    const totalTreeWidth = roots.reduce((acc, r) => acc + getSubtreeWidth(r.id), 0);
+    const calculatedWidth = Math.max(880, totalTreeWidth + 140);
+    // STRICT HORIZONTAL CENTERING of the tree in the canvas
+    const startX = Math.max(40, (calculatedWidth - totalTreeWidth) / 2);
 
     const posMap = new Map<string, NodeLayoutPos>();
 
@@ -127,6 +134,7 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
           isRoot,
           isDirectLineage: isDirect,
           branchOrder: order,
+          subtreeWidth: subWidth,
         });
       } else {
         let curLeft = leftX;
@@ -148,20 +156,20 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
           isRoot,
           isDirectLineage: isDirect,
           branchOrder: order,
+          subtreeWidth: subWidth,
         });
       }
     };
 
-    // Lay out all root trees
-    let currentX = 40;
+    // Lay out all root trees starting from startX
+    let currentX = startX;
     roots.forEach((root, idx) => {
       const rootW = getSubtreeWidth(root.id);
       assignPositions(root.id, currentX, 1, true, idx);
       currentX += rootW;
     });
 
-    const totalWidth = Math.max(960, currentX + 60);
-    const totalHeight = Math.max(520, TOP_OFFSET + maxGen * LEVEL_H + 40);
+    const calculatedHeight = Math.max(540, TOP_OFFSET + maxGen * LEVEL_H + 50);
 
     // Build branch connections (parent -> child)
     const conns: {
@@ -189,13 +197,31 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
       });
     });
 
+    // Center X of all root positions (used to perfectly center the top emblem)
+    const rootPositions = roots.map((r) => posMap.get(r.id)).filter(Boolean) as NodeLayoutPos[];
+    const firstRootX = rootPositions[0]?.x ?? calculatedWidth / 2;
+    const lastRootX = rootPositions[rootPositions.length - 1]?.x ?? calculatedWidth / 2;
+    const rCenterX = (firstRootX + lastRootX) / 2;
+
     return {
       positions: posMap,
-      canvasWidth: totalWidth,
-      canvasHeight: totalHeight,
+      canvasWidth: calculatedWidth,
+      canvasHeight: calculatedHeight,
       connections: conns,
+      rootCenterX: rCenterX,
     };
   }, [nodeMap, childrenMap, roots, activeLineageIds, maxGen]);
+
+  // Center scroll container on initial render
+  useEffect(() => {
+    if (containerRef.current) {
+      const container = containerRef.current;
+      const targetScroll = (canvasWidth * zoomScale - container.clientWidth) / 2;
+      if (targetScroll > 0) {
+        container.scrollLeft = targetScroll;
+      }
+    }
+  }, [canvasWidth, zoomScale]);
 
   const handleNodeClick = (node: DynastyMemberNode) => {
     setSelectedNode(node);
@@ -224,7 +250,7 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: 10,
-          padding: '8px 12px',
+          padding: '8px 14px',
           background: 'var(--paper-warm, #F4EFE6)',
           borderRadius: 'var(--radius-sm, 10px)',
           border: '1px solid var(--rule, #E2D9C8)',
@@ -232,10 +258,10 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span className="tag tag--pine" style={{ fontWeight: 700 }}>
-            🌲 宗脉世系
+            🌲 宗脉世系之树
           </span>
           <span style={{ fontSize: '0.84rem', color: 'var(--ink-soft)' }}>
-            绵延 <strong>{maxGen}</strong> 代 · 共 <strong>{tree.length}</strong> 位宗亲 · 自顶向下枝繁叶茂
+            绵延 <strong>{maxGen}</strong> 代 · 共 <strong>{tree.length}</strong> 位宗亲 · 从上往下开枝散叶
           </span>
         </div>
 
@@ -312,9 +338,10 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
         </div>
       </div>
 
-      {/* VIEW 1: ORGANIC TREE BRANCH VIEW (从上往下如树枝伸展) */}
+      {/* VIEW 1: ORGANIC TREE BRANCH VIEW (从上往下如树枝伸展，严格居中对齐) */}
       {viewMode === 'branch' && (
         <div
+          ref={containerRef}
           className="dynasty-branch-canvas-container"
           style={{
             position: 'relative',
@@ -346,12 +373,12 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
                 transformOrigin: 'top left',
               }}
             >
-              {/* TOP TREE CROWN & ROOT EMBLEM */}
+              {/* TOP TREE CROWN & ROOT EMBLEM - STRICTLY ALIGNED WITH ROOT CENTER */}
               <div
                 style={{
                   position: 'absolute',
                   top: 14,
-                  left: '50%',
+                  left: rootCenterX,
                   transform: 'translateX(-50%)',
                   display: 'flex',
                   alignItems: 'center',
@@ -392,7 +419,7 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
                 }}
               >
                 <defs>
-                  {/* Subtle bark shadow */}
+                  {/* Bark drop shadow */}
                   <filter id="branchShadow" x="-20%" y="-20%" width="140%" height="140%">
                     <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity="0.16" />
                   </filter>
@@ -412,16 +439,22 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
 
                   return (
                     <g key={`root-trunk-${root.id}`}>
-                      {/* Vertical master trunk */}
-                      <path
-                        d={`M ${rootPos.x} ${topHeaderY} L ${rootPos.x} ${rootEntryY}`}
+                      {/* Vertical master trunk strictly on rootPos.x */}
+                      <line
+                        x1={rootPos.x}
+                        y1={topHeaderY}
+                        x2={rootPos.x}
+                        y2={rootEntryY}
                         stroke="#5A3A1F"
                         strokeWidth="8"
                         strokeLinecap="round"
                         filter="url(#branchShadow)"
                       />
-                      <path
-                        d={`M ${rootPos.x} ${topHeaderY} L ${rootPos.x} ${rootEntryY}`}
+                      <line
+                        x1={rootPos.x}
+                        y1={topHeaderY}
+                        x2={rootPos.x}
+                        y2={rootEntryY}
                         stroke="#8E5E35"
                         strokeWidth="4"
                         strokeLinecap="round"
@@ -455,8 +488,8 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
                   const cX = conn.childPos.x;
                   const cEntryY = conn.childPos.y - CARD_H / 2;
 
-                  // Bifurcation fork knot 24px below parent
-                  const forkY = pExitY + 26;
+                  // Bifurcation fork knot 28px below parent
+                  const forkY = pExitY + 28;
                   const midY = (forkY + cEntryY) / 2;
 
                   // Branch path from Fork Knot to Child
@@ -470,7 +503,7 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
 
                   return (
                     <g key={`branch-${conn.parentPos.node.id}-${conn.childPos.node.id}-${idx}`}>
-                      {/* Downward stem from parent to fork knot (only drawn once per parent) */}
+                      {/* Downward stem from parent to fork knot (drawn once per parent) */}
                       {conn.branchIndex === 0 && (
                         <g>
                           <line
@@ -501,7 +534,7 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
                             strokeWidth="2"
                           />
                           <circle cx={pX} cy={forkY} r="2.5" fill="#C89B3C" />
-                          {/* Green sprout on knurl */}
+                          {/* Green sprouts on knurl */}
                           <circle cx={pX - 7} cy={forkY - 2} r="2" fill="#3B6E52" />
                           <circle cx={pX + 7} cy={forkY - 2} r="2" fill="#4D7C55" />
                         </g>
@@ -538,7 +571,7 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
                       )}
 
                       {/* Sprouting Leaves on Curved Branch */}
-                      {Math.abs(dx) > 24 && (
+                      {Math.abs(dx) > 20 && (
                         <g transform={`translate(${leafX}, ${leafY})`}>
                           <path
                             d={
@@ -581,9 +614,56 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
                     </g>
                   );
                 })}
+
+                {/* 3. Prospective Budding Stem if Founder has no children yet */}
+                {tree.length === 1 && roots[0] && (
+                  (() => {
+                    const rPos = positions.get(roots[0].id);
+                    if (!rPos) return null;
+                    const stemStartY = rPos.y + CARD_H / 2;
+                    const stemEndY = stemStartY + 38;
+
+                    return (
+                      <g key="prospective-bud">
+                        {/* Downward stem */}
+                        <line
+                          x1={rPos.x}
+                          y1={stemStartY}
+                          x2={rPos.x}
+                          y2={stemEndY}
+                          stroke="#5A3A1F"
+                          strokeWidth="5"
+                          strokeLinecap="round"
+                          strokeDasharray="4 3"
+                        />
+                        <line
+                          x1={rPos.x}
+                          y1={stemStartY}
+                          x2={rPos.x}
+                          y2={stemEndY}
+                          stroke="#8E5E35"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                        />
+                        {/* Bud Knot */}
+                        <circle cx={rPos.x} cy={stemEndY} r="6" fill="#4D7C55" stroke="#2E5A4C" strokeWidth="1.5" />
+                        <circle cx={rPos.x} cy={stemEndY} r="2.5" fill="#E5A83B" />
+                        {/* Sprout vector */}
+                        <path
+                          d={`M ${rPos.x} ${stemEndY} Q ${rPos.x - 8} ${stemEndY - 8} ${rPos.x - 10} ${stemEndY} Q ${rPos.x - 4} ${stemEndY + 2} ${rPos.x} ${stemEndY}`}
+                          fill="#3B6E52"
+                        />
+                        <path
+                          d={`M ${rPos.x} ${stemEndY} Q ${rPos.x + 8} ${stemEndY - 8} ${rPos.x + 10} ${stemEndY} Q ${rPos.x + 4} ${stemEndY + 2} ${rPos.x} ${stemEndY}`}
+                          fill="#4D7C55"
+                        />
+                      </g>
+                    );
+                  })()
+                )}
               </svg>
 
-              {/* 3. HTML ANCESTRAL PLAQUES (挂在树枝上的家族名牌) */}
+              {/* 4. HTML ANCESTRAL PLAQUES (挂在树枝上的家族名牌) */}
               {Array.from(positions.values()).map((pos) => {
                 const member = pos.node;
                 const isCurrent = member.id === activeMemberId;
@@ -602,8 +682,8 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
                       width: CARD_W,
                       height: CARD_H,
                       boxSizing: 'border-box',
-                      padding: '8px 10px',
-                      borderRadius: 'var(--radius-xs, 8px)',
+                      padding: '10px 12px',
+                      borderRadius: 'var(--radius-sm, 10px)',
                       background: isSelected
                         ? 'var(--paper-elevated, #FFFDF9)'
                         : isCurrent
@@ -630,6 +710,9 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
                       cursor: 'pointer',
                       transition: 'transform 0.15s ease, box-shadow 0.15s ease',
                       zIndex: isCurrent || isSelected ? 5 : 3,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
                     }}
                     onMouseEnter={(e) => {
                       e.currentTarget.style.transform = 'scale(1.03)';
@@ -638,14 +721,13 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
                       e.currentTarget.style.transform = 'scale(1)';
                     }}
                   >
-                    {/* Top Pill Bar */}
+                    {/* Top Row: Generation Badge + Country + Sex */}
                     <div
                       style={{
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        fontSize: '0.72rem',
-                        marginBottom: 4,
+                        fontSize: '0.74rem',
                       }}
                     >
                       <span
@@ -656,7 +738,7 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
                               ? 'tag tag--pine'
                               : 'tag tag--ghost'
                         }
-                        style={{ padding: '1px 6px', fontSize: '0.68rem', fontWeight: 700 }}
+                        style={{ padding: '2px 7px', fontSize: '0.7rem', fontWeight: 700 }}
                       >
                         {isFounder
                           ? '始祖 · 第 1 代'
@@ -665,22 +747,22 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
                             : `支系 · 第 ${member.generation} 代`}
                       </span>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <span style={{ fontSize: '0.78rem' }}>{member.countryFlag}</span>
-                        <span style={{ color: 'var(--muted)', fontSize: '0.72rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <span style={{ fontSize: '0.84rem' }}>{member.countryFlag}</span>
+                        <span style={{ color: 'var(--muted)', fontSize: '0.76rem', fontWeight: 600 }}>
                           {member.sex === 'M' ? '♂' : '♀'}
                         </span>
                       </div>
                     </div>
 
-                    {/* Main Row: Avatar + Info */}
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    {/* Middle Row: Avatar (40px) + Name & Status */}
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                       {/* Avatar with status border */}
                       <div
                         style={{
                           position: 'relative',
-                          width: 38,
-                          height: 38,
+                          width: 40,
+                          height: 40,
                           borderRadius: '50%',
                           overflow: 'hidden',
                           border: isCurrent
@@ -697,12 +779,12 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
                           q={3}
                           alive={!member.deathYear}
                           seed={member.id}
-                          size={38}
+                          size={40}
                           theme={theme}
                         />
                       </div>
 
-                      {/* Name & Occupation */}
+                      {/* Name & Lifespan */}
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div
                           style={{
@@ -714,11 +796,12 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
                         >
                           <strong
                             style={{
-                              fontSize: '0.88rem',
+                              fontSize: '0.92rem',
                               color: 'var(--ink, #1F1B18)',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap',
+                              lineHeight: 1.2,
                             }}
                           >
                             {member.name}
@@ -730,9 +813,10 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
                         {/* Lifespan & Status */}
                         <div
                           style={{
-                            fontSize: '0.7rem',
-                            color: 'var(--muted, #666)',
-                            marginTop: 1,
+                            fontSize: '0.72rem',
+                            color: member.deathYear ? 'var(--muted, #666)' : 'var(--pine, #2E5A4C)',
+                            marginTop: 2,
+                            fontWeight: member.deathYear ? 400 : 600,
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
@@ -740,33 +824,90 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
                         >
                           {member.deathYear ? (
                             <span>
-                              {member.birthYear}-{member.deathYear} · 享年{member.deathAge}岁
+                              {member.birthYear} - {member.deathYear} · 享年{member.deathAge}岁
                             </span>
                           ) : (
-                            <span style={{ color: 'var(--pine)', fontWeight: 600 }}>
+                            <span>
                               🟢 在世 · {member.birthYear}年生
                             </span>
                           )}
                         </div>
+                      </div>
+                    </div>
 
-                        {/* Occupation Tag */}
-                        <div
+                    {/* Bottom Row: Occupation & Milestone Title */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        overflow: 'hidden',
+                        whiteSpace: 'nowrap',
+                        fontSize: '0.72rem',
+                      }}
+                    >
+                      <span
+                        className="tag tag--ghost"
+                        style={{
+                          padding: '1px 6px',
+                          fontSize: '0.68rem',
+                          maxWidth: '100%',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
+                        {member.occupation || '族人'}
+                      </span>
+                      {member.grainTitle && (
+                        <span
                           style={{
+                            color: 'var(--terracotta)',
                             fontSize: '0.68rem',
-                            color: 'var(--ink-soft)',
-                            marginTop: 2,
-                            whiteSpace: 'nowrap',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                           }}
                         >
-                          {member.occupation}
-                        </div>
-                      </div>
+                          {member.grainTitle}
+                        </span>
+                      )}
                     </div>
                   </div>
                 );
               })}
+
+              {/* 5. Prompt for single-generation founder awaiting descendants */}
+              {tree.length === 1 && roots[0] && (
+                (() => {
+                  const rPos = positions.get(roots[0].id);
+                  if (!rPos) return null;
+                  const promptY = rPos.y + CARD_H / 2 + 56;
+
+                  return (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        left: rPos.x,
+                        top: promptY,
+                        transform: 'translateX(-50%)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '4px 14px',
+                        background: 'var(--paper-warm, #F4EFE6)',
+                        border: '1px dashed #4D7C55',
+                        borderRadius: 16,
+                        color: 'var(--ink-soft)',
+                        fontSize: '0.78rem',
+                        whiteSpace: 'nowrap',
+                        zIndex: 3,
+                      }}
+                    >
+                      <span>🌱</span>
+                      <span>开山始祖 · 待繁衍子嗣，世代接棒开枝散叶</span>
+                    </div>
+                  );
+                })()
+              )}
             </div>
           </div>
         </div>
