@@ -10,3 +10,4 @@ export * from './simulation';
 export * from './audio';
 export * from './storage';
 export * from './dynasty';
+export * from './inheritance';

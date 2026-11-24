@@ -14,6 +14,7 @@ import {
   loadDynasty,
   recordLifeEndInDynasty,
 } from '../engine/dynasty';
+import { calculateDetailedEstateBreakdown } from '../engine/inheritance';
 
 interface EpilogueScreenProps {
   life: LifeState;
@@ -65,6 +66,10 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
   const [selectedCandidateId, setSelectedCandidateId] = useState<string>(() => candidates[0]?.id);
   const chosenCandidate = candidates.find((c) => c.id === selectedCandidateId) || candidates[0];
   const dynasty = useMemo(() => loadDynasty(life.lineageId), [life.lineageId, life.id]);
+  const estateBreakdown = useMemo(
+    () => calculateDetailedEstateBreakdown(life, chosenCandidate?.id),
+    [life, chosenCandidate?.id]
+  );
   const grainResult = life.grainResult;
 
   const starredLogs = useMemo(() => life.logs.filter((l) => l.starred), [life.logs]);
@@ -438,14 +443,117 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
           </div>
         </div>
 
-        {/* Candidate Heirs Grid */}
-        <div style={{ marginTop: 12 }}>
-          <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginBottom: 8 }}>
-            敕选家族继承人（点击挑选你希望在下一代扮演的后嗣）：
+        {/* Estate Settlement & Realistic Breakdown Ledger */}
+        <div
+          style={{
+            marginTop: 14,
+            padding: '12px 14px',
+            borderRadius: 'var(--radius-xs, 8px)',
+            background: 'var(--paper-warm, #F4EFE6)',
+            border: '1px solid var(--rule, #E2D9C8)',
+            fontSize: '0.8rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+            <span style={{ fontWeight: 800, color: 'var(--ink)' }}>
+              📜 现实家产精算与诸子分家公证书
+            </span>
+            <span className="tag tag--honey" style={{ fontSize: '0.72rem' }}>
+              留存净家产：${estateBreakdown.netEstate.toLocaleString('en-US')}
+            </span>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8, color: 'var(--ink-soft)' }}>
+            <div>
+              • 丧葬与临终自费医疗：
+              <strong style={{ color: 'var(--terracotta)' }}>
+                -${estateBreakdown.medicalAndFuneralCost.toLocaleString('en-US')}
+              </strong>
+              <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: 1 }}>
+                （{estateBreakdown.medicalAndFuneralReason}）
+              </div>
+            </div>
+
+            <div>
+              • 法定遗产税与产权规费：
+              <strong style={{ color: estateBreakdown.estateTax > 0 ? 'var(--terracotta)' : 'var(--pine)' }}>
+                {estateBreakdown.estateTax > 0
+                  ? `-$${estateBreakdown.estateTax.toLocaleString('en-US')} (${Math.round(estateBreakdown.effectiveTaxRate * 100)}%)`
+                  : '免征遗产税 ($0)'}
+              </strong>
+              <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: 1 }}>
+                （{estateBreakdown.taxPolicyName}）
+              </div>
+            </div>
+
+            <div>
+              • 家族信托公产注入：
+              <strong>
+                {estateBreakdown.hasTrustVault
+                  ? `-$${estateBreakdown.trustVaultDeposit.toLocaleString('en-US')}`
+                  : '$0 (平民全额分家)'}
+              </strong>
+              <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: 1 }}>
+                （{estateBreakdown.trustVaultReason}）
+              </div>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              borderTop: '1px dashed var(--rule)',
+              paddingTop: 6,
+              marginTop: 2,
+              flexWrap: 'wrap',
+              gap: 8,
+            }}
+          >
+            <div>
+              可供子女分家现款：
+              <strong style={{ color: 'var(--forest)', fontSize: '0.94rem' }}>
+                ${estateBreakdown.distributableEstate.toLocaleString('en-US')}
+              </strong>
+              <span style={{ fontSize: '0.72rem', color: 'var(--muted)', marginLeft: 6 }}>
+                （依照与先辈【亲近值高低】加权倾斜分配）
+              </span>
+            </div>
+
+            {estateBreakdown.housingInherited && (
+              <span className="tag tag--pine" style={{ fontSize: '0.72rem' }}>
+                🏡 承袭私有房产：{estateBreakdown.housingInherited}
+              </span>
+            )}
+            {estateBreakdown.qShiftReason && (
+              <span className="tag tag--honey" style={{ fontSize: '0.72rem' }}>
+                阶层跃迁：Q{life.q} → Q{estateBreakdown.inheritedQ}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Candidate Heirs Grid */}
+        <div style={{ marginTop: 14 }}>
+          <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginBottom: 8, display: 'flex', justifyContent: 'space-between' }}>
+            <span>敕选家族接棒嗣子（点击挑选下一代扮演者，生前越孝顺亲近分得家产越多）：</span>
+            {chosenCandidate && (
+              <span style={{ color: 'var(--forest)', fontWeight: 600 }}>
+                选定【{chosenCandidate.name}】开局继承：${(estateBreakdown.chosenChildShare?.amount ?? 0).toLocaleString('en-US')}
+              </span>
+            )}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
             {candidates.map((cand) => {
               const active = (chosenCandidate?.id) === cand.id;
+              const childShare = estateBreakdown.childrenShares.find((s) => s.childId === cand.id);
+              const shareAmount = childShare?.amount ?? 0;
+              const sharePct = childShare?.percentage ?? 100;
+
               return (
                 <div
                   key={cand.id}
@@ -464,12 +572,30 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
                     <strong style={{ fontSize: '0.92rem', color: 'var(--ink)' }}>
                       {cand.name}（{cand.sex === 'M' ? '男' : '女'} · {cand.age}岁）
                     </strong>
-                    {active && <span style={{ color: 'var(--forest)', fontWeight: 800 }}>✓ 选定</span>}
+                    {active && <span style={{ color: 'var(--forest)', fontWeight: 800 }}>✓ 接棒嗣子</span>}
                   </div>
-                  <div style={{ fontSize: '0.76rem', color: 'var(--muted)', marginTop: 4 }}>
+
+                  {/* Closeness & Weighted Share */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, fontSize: '0.74rem' }}>
+                    <span style={{ color: 'var(--forest)', fontWeight: 600 }}>
+                      ❤️ 亲近值 {cand.affinity ?? 65}/100
+                    </span>
+                    <span style={{ color: 'var(--ink-soft)' }}>
+                      {cand.closenessLabel || '常情往来'}
+                    </span>
+                  </div>
+
+                  <div style={{ fontSize: '0.78rem', color: 'var(--ink)', fontWeight: 700, marginTop: 4 }}>
+                    🪙 预期分得家产：${shareAmount.toLocaleString('en-US')}{' '}
+                    <span style={{ fontSize: '0.72rem', color: 'var(--muted)', fontWeight: 400 }}>
+                      (占 {sharePct}%)
+                    </span>
+                  </div>
+
+                  <div style={{ fontSize: '0.74rem', color: 'var(--muted)', marginTop: 4 }}>
                     {cand.occupation} · {cand.personality}
                   </div>
-                  <div style={{ fontSize: '0.74rem', color: 'var(--terracotta)', marginTop: 4 }}>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--terracotta)', marginTop: 2 }}>
                     ✦ 特质：{cand.talentLabel}
                   </div>
                 </div>

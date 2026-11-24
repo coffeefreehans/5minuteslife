@@ -140,7 +140,9 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
             onClick={() => setActiveTab('vault')}
             style={{ padding: '8px 16px', fontSize: '0.88rem' }}
           >
-            🪙 宗祠金库与传家宝 ({currentDynasty.heirlooms.length}件)
+            {currentDynasty.vault > 0
+              ? `🪙 宗祠信托金库 (${currentDynasty.heirlooms.length}件宝物)`
+              : `🧺 家传老物与储蓄 (${currentDynasty.heirlooms.length}件宝物)`}
           </button>
           <button
             type="button"
@@ -330,37 +332,72 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
           {/* TAB 3: 宗祠金库与传家宝 */}
           {activeTab === 'vault' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {/* Vault Banner */}
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '16px 20px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'linear-gradient(135deg, var(--paper-warm) 0%, var(--paper-elevated) 100%)',
-                  border: '1px solid var(--rule)',
-                  borderLeft: '5px solid #D4AF37',
-                  flexWrap: 'wrap',
-                  gap: 12,
-                }}
-              >
-                <div>
-                  <div className="editorial-kicker" style={{ color: '#B8860B' }}>DYNASTY TRUST VAULT</div>
-                  <h3 style={{ fontSize: '1.4rem', margin: '4px 0', color: 'var(--ink)' }}>
-                    ${currentDynasty.vault.toLocaleString('en-US')}{' '}
-                    <span style={{ fontSize: '0.84rem', color: 'var(--muted)', fontWeight: 400 }}>USD (PPP)</span>
-                  </h3>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
-                    历代先祖离世时注入 20% 结余资产入库，由宗祠世代妥善看护，后代启程时可享有底蕴扶持
+              {/* Tiered Vault Banner */}
+              {currentDynasty.vault > 0 ? (
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '16px 20px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'linear-gradient(135deg, var(--paper-warm) 0%, var(--paper-elevated) 100%)',
+                    border: '1px solid var(--rule)',
+                    borderLeft: '5px solid #D4AF37',
+                    flexWrap: 'wrap',
+                    gap: 12,
+                  }}
+                >
+                  <div>
+                    <div className="editorial-kicker" style={{ color: '#B8860B' }}>DYNASTY TRUST VAULT</div>
+                    <h3 style={{ fontSize: '1.4rem', margin: '4px 0', color: 'var(--ink)' }}>
+                      ${currentDynasty.vault.toLocaleString('en-US')}{' '}
+                      <span style={{ fontSize: '0.84rem', color: 'var(--muted)', fontWeight: 400 }}>USD (PPP)</span>
+                    </h3>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
+                      豪门世家专属法律信托金库：历代注资隔离，抵御本国高额遗产税并为后代提供永续起航护航。
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <span className="tag tag--honey" style={{ fontSize: '0.82rem' }}>
+                      ✨ 家族信托已激活
+                    </span>
                   </div>
                 </div>
-                <div style={{ textAlign: 'right' }}>
-                  <span className="tag tag--honey" style={{ fontSize: '0.82rem' }}>
-                    每代自动继承保障 +15%
-                  </span>
+              ) : (
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '16px 20px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--paper-warm, #F4EFE6)',
+                    border: '1px solid var(--rule)',
+                    borderLeft: '5px solid var(--forest, #2E5A4C)',
+                    flexWrap: 'wrap',
+                    gap: 12,
+                  }}
+                >
+                  <div>
+                    <div className="editorial-kicker" style={{ color: 'var(--forest)' }}>HOUSEHOLD KEEPSAKES & SAVINGS</div>
+                    <h3 style={{ fontSize: '1.15rem', margin: '4px 0', color: 'var(--ink)' }}>
+                      🧺 寒门草创 · 家传老物与散碎私房
+                    </h3>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--ink-soft)', lineHeight: 1.6 }}>
+                      平民百姓自食其力，暂无专属家族信托。先辈离世留存积蓄<strong>全额按亲疏直接分给子女</strong>。<br />
+                      <span style={{ color: 'var(--muted)' }}>
+                        ✦ 信托金库解锁条件：某一世留存净资产达 $50,000 USD (PPP) 或晋升为望族，方可出资设立专属宗族信托公金。
+                      </span>
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <span className="tag tag--ghost" style={{ fontSize: '0.8rem' }}>
+                      平民全额分家制
+                    </span>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Heirlooms Grid */}
               <div>

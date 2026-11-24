@@ -11,6 +11,7 @@ import type {
   WealthQuintile,
 } from '../types/game';
 import { clamp, uid } from './math';
+import { calculateDetailedEstateBreakdown } from './inheritance';
 
 export const DYNASTY_STORAGE_PREFIX = 'one8b.dynasty.';
 export const ACTIVE_DYNASTY_KEY = 'one8b.active_dynasty_id';
@@ -357,9 +358,9 @@ export function recordLifeEndInDynasty(life: LifeState, chosenHeirId?: string): 
   const newPrestige = dynasty.totem.prestige + prestigeGain;
   const rankMeta = getTotemRankMeta(newPrestige);
 
-  // Deposit 20% of positive estate into dynasty vault
-  const vaultDeposit = Math.round(netWorth * 0.2);
-  const updatedVault = dynasty.vault + vaultDeposit;
+  // Calculate detailed country, class, and closeness estate breakdown
+  const estateBreakdown = calculateDetailedEstateBreakdown(life, chosenHeirId);
+  const updatedVault = dynasty.vault + estateBreakdown.trustVaultDeposit;
 
   // Resolve direct parentId for current life
   const directParentId =
@@ -406,39 +407,39 @@ export function recordLifeEndInDynasty(life: LifeState, chosenHeirId?: string): 
     newTree.push(updatedNode);
   }
 
-  // Register candidate children / branch nodes under this life
-  const candidates = getSuccessionCandidates(life);
-  for (const candidate of candidates) {
-    const isChosen = Boolean(chosenHeirId && candidate.id === chosenHeirId);
-    const existingChildIdx = newTree.findIndex((n) => n.id === candidate.id);
+  // Register candidate children / branch nodes under this life with closeness & wealth
+  for (const childShare of estateBreakdown.childrenShares) {
+    const isChosen = Boolean(chosenHeirId && childShare.childId === chosenHeirId);
+    const existingChildIdx = newTree.findIndex((n) => n.id === childShare.childId);
     const childNode: DynastyMemberNode = {
-      id: candidate.id,
+      id: childShare.childId,
       parentId: life.id,
       generation: (life.generation || 1) + 1,
-      name: candidate.name,
-      sex: candidate.sex,
-      birthYear: candidate.birthYear,
+      name: childShare.name,
+      sex: childShare.sex,
+      birthYear: life.year - childShare.age,
       deathYear: undefined,
       deathAge: undefined,
       countryId: life.country.id,
       countryName: life.country.name,
       countryFlag: life.country.flag || '🏳️',
-      occupation: candidate.occupation,
+      occupation: childShare.occupation || '族人后嗣',
       highestEdu: 'primary',
-      finalWealth: isChosen ? Math.round(netWorth * 0.35) : 0,
+      finalWealth: childShare.amount,
       deathCause: undefined,
       grainTitle: undefined,
       childrenCount: 0,
       isPlayerPlayed: isChosen,
       epitaph: isChosen
-        ? `第 ${(life.generation || 1) + 1} 代继位宗主，承接先辈基业。`
-        : `第 ${(life.generation || 1) + 1} 代宗族支系（${candidate.personality}）。`,
+        ? `第 ${(life.generation || 1) + 1} 代继位宗主（${childShare.closenessLabel}），承接家业 $${childShare.amount.toLocaleString()}。`
+        : `第 ${(life.generation || 1) + 1} 代宗族支系（${childShare.closenessLabel}），分得家产 $${childShare.amount.toLocaleString()}。`,
     };
 
     if (existingChildIdx >= 0) {
       newTree[existingChildIdx] = {
         ...newTree[existingChildIdx],
         parentId: life.id,
+        finalWealth: childShare.amount,
         isPlayerPlayed: isChosen || newTree[existingChildIdx].isPlayerPlayed,
       };
     } else {
@@ -544,6 +545,8 @@ export interface SuccessionCandidate {
   personality: string;
   talentLabel: string;
   isAdoptedOrNephew?: boolean;
+  affinity?: number;
+  closenessLabel?: string;
 }
 
 export function getSuccessionCandidates(life: LifeState): SuccessionCandidate[] {
@@ -554,6 +557,18 @@ export function getSuccessionCandidates(life: LifeState): SuccessionCandidate[] 
       const childAge = clamp(life.age - (child.birthYear ? (child.birthYear - life.birthYear) : 25), 5, 60);
       const personalities = ['沉稳务实', '富有商业嗅觉', '热爱文艺与哲学', '果敢决断', '温和仁善', '不羁叛逆'];
       const talents = ['学识渊博', '精通手艺', '极具领袖魅力', '擅长理财', '坚韧过人'];
+      const aff = clamp(child.affinity ?? 65, 0, 100);
+      const closenessLabel =
+        aff >= 85
+          ? '骨肉至亲 · 极为孝顺'
+          : aff >= 70
+            ? '承欢膝下 · 感情笃厚'
+            : aff >= 50
+              ? '常情往来 · 关系平稳'
+              : aff >= 30
+                ? '偶有嫌隙 · 略有疏远'
+                : '形同陌路 · 极度疏离';
+
       return {
         id: child.id,
         name: child.name,
@@ -565,6 +580,8 @@ export function getSuccessionCandidates(life: LifeState): SuccessionCandidate[] 
         personality: personalities[idx % personalities.length],
         talentLabel: talents[idx % talents.length],
         isAdoptedOrNephew: false,
+        affinity: aff,
+        closenessLabel,
       };
     });
   }
@@ -586,6 +603,8 @@ export function getSuccessionCandidates(life: LifeState): SuccessionCandidate[] 
       personality: '勤勉敬业 · 恪守家训',
       talentLabel: '商业与实干才干',
       isAdoptedOrNephew: true,
+      affinity: 80,
+      closenessLabel: '同宗晚辈 · 恪遵家范',
     },
     {
       id: `successor-${uid()}`,
@@ -598,6 +617,8 @@ export function getSuccessionCandidates(life: LifeState): SuccessionCandidate[] 
       personality: '颖悟绝伦 · 仁善待人',
       talentLabel: '学识与社交天赋',
       isAdoptedOrNephew: true,
+      affinity: 75,
+      closenessLabel: '膝下义女 · 侍奉恭谨',
     },
   ];
 }

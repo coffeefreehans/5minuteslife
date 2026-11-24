@@ -41,6 +41,7 @@ import {
   uid,
   withSeededRandom,
 } from './math';
+import { calculateDetailedEstateBreakdown } from './inheritance';
 
 const MONARCHY_IDS = new Set([
   'GBR', 'SAU', 'JPN', 'NOR', 'SWE', 'THA', 'NLD', 'ESP', 'BEL', 'DNK', 'ARE', 'QAT', 'KWT', 'JOR', 'MAR', 'MYS', 'BRN',
@@ -792,29 +793,11 @@ export function createHeirLife(
   const rawBirthYear = chosenChild?.birthYear ?? fallbackBirthYear;
   const heirBirthYear = clamp(Math.round(rawBirthYear), 1900, 2075);
 
-  // Net estate inheritance (35% of positive net worth)
-  const parentNetWorth = Math.max(
-    0,
-    parentState.money + parentState.investments - parentState.debt
-  );
-  const inheritedWealth = Math.round(parentNetWorth * 0.35);
-
-  // Intergenerational mobility: inherits parent's Q with modest shift from education/wealth
-  let qShift = 0;
-  if (
-    (parentState.education === 'university' || parentState.education === 'postgrad') &&
-    parentNetWorth > parentState.country.ppp * 1.5
-  ) {
-    qShift = 1;
-  } else if (parentState.debt > parentState.country.ppp * 2 && parentState.q > 1) {
-    qShift = -1;
-  }
-  const inheritedQ = clamp(parentState.q + qShift, 1, 5) as WealthQuintile;
-
-  const inheritedHousing =
-    parentState.cashflow?.housingMode === 'owned'
-      ? parentState.family.housingLabel
-      : undefined;
+  // Realistic country, class, and closeness-weighted estate inheritance
+  const estateBreakdown = calculateDetailedEstateBreakdown(parentState, chosenChild?.id);
+  const inheritedWealth = estateBreakdown.chosenChildShare?.amount ?? 0;
+  const inheritedQ = estateBreakdown.inheritedQ;
+  const inheritedHousing = estateBreakdown.housingInherited;
 
   const parentRecord: AncestorRecord = {
     id: parentState.id,
