@@ -20,9 +20,9 @@ interface NodeLayoutPos {
 }
 
 const CARD_W = 216;
-const CARD_H = 108;
+const CARD_H = 118;
 const GAP_X = 40;
-const LEVEL_H = 186;
+const LEVEL_H = 196;
 const TOP_OFFSET = 112;
 
 export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
@@ -35,6 +35,21 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
   const [selectedNode, setSelectedNode] = useState<DynastyMemberNode | null>(null);
   const [viewMode, setViewMode] = useState<'branch' | 'scroll'>('branch');
   const [zoomScale, setZoomScale] = useState<number>(1);
+  const [containerWidth, setContainerWidth] = useState<number>(760);
+
+  // Track container width dynamically for perfect viewport centering
+  useEffect(() => {
+    if (!containerRef.current) return;
+    const updateWidth = () => {
+      if (containerRef.current && containerRef.current.clientWidth > 0) {
+        setContainerWidth(containerRef.current.clientWidth);
+      }
+    };
+    updateWidth();
+    const ro = new ResizeObserver(updateWidth);
+    ro.observe(containerRef.current);
+    return () => ro.disconnect();
+  }, []);
 
   // 1. Build index maps and lineage path
   const { nodeMap, childrenMap, roots, activeLineageIds, maxGen } = useMemo(() => {
@@ -105,9 +120,10 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
     };
 
     const totalTreeWidth = roots.reduce((acc, r) => acc + getSubtreeWidth(r.id), 0);
-    const calculatedWidth = Math.max(880, totalTreeWidth + 140);
+    // Dynamically match canvas width to modal container so the tree is centered with zero unnecessary scrollbar
+    const calculatedWidth = Math.max(containerWidth || 760, totalTreeWidth + 80);
     // STRICT HORIZONTAL CENTERING of the tree in the canvas
-    const startX = Math.max(40, (calculatedWidth - totalTreeWidth) / 2);
+    const startX = Math.max(30, (calculatedWidth - totalTreeWidth) / 2);
 
     const posMap = new Map<string, NodeLayoutPos>();
 
@@ -210,7 +226,7 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
       connections: conns,
       rootCenterX: rCenterX,
     };
-  }, [nodeMap, childrenMap, roots, activeLineageIds, maxGen]);
+  }, [nodeMap, childrenMap, roots, activeLineageIds, maxGen, containerWidth]);
 
   // Center scroll container on initial render
   useEffect(() => {
@@ -682,7 +698,8 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
                       width: CARD_W,
                       height: CARD_H,
                       boxSizing: 'border-box',
-                      padding: '10px 12px',
+                      padding: '8px 12px 10px',
+                      overflow: 'hidden',
                       borderRadius: 'var(--radius-sm, 10px)',
                       background: isSelected
                         ? 'var(--paper-elevated, #FFFDF9)'
@@ -844,6 +861,8 @@ export const DynastyTreeGraph: React.FC<DynastyTreeGraphProps> = ({
                         overflow: 'hidden',
                         whiteSpace: 'nowrap',
                         fontSize: '0.72rem',
+                        marginTop: 'auto',
+                        paddingTop: 2,
                       }}
                     >
                       <span
