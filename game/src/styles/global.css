@@ -834,9 +834,29 @@ button:disabled {
 .journal-sidebar {
   position: sticky;
   top: 76px;
+  max-height: calc(100vh - 156px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  padding-bottom: 12px;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.journal-sidebar::-webkit-scrollbar {
+  width: 5px;
+}
+
+.journal-sidebar::-webkit-scrollbar-thumb {
+  background: var(--rule);
+  border-radius: 99px;
+}
+
+.journal-sidebar::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .journal-main-page {
@@ -2003,6 +2023,9 @@ button:disabled {
 
   .journal-sidebar {
     position: static;
+    max-height: none;
+    overflow-y: visible;
+    padding-right: 0;
   }
 
   .story-tabs {
