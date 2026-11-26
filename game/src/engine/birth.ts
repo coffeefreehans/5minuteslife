@@ -41,7 +41,10 @@ import {
   uid,
   withSeededRandom,
 } from './math';
-import { calculateDetailedEstateBreakdown } from './inheritance';
+import {
+  calculateDetailedEstateBreakdown,
+  type InheritanceDistributionMode,
+} from './inheritance';
 import { createInitialActivities } from './lifeActivities';
 
 const MONARCHY_IDS = new Set([
@@ -774,7 +777,8 @@ function buildHeirName(
  */
 export function createHeirLife(
   parentState: LifeState,
-  childRelationId?: string
+  childRelationId?: string,
+  distributionMode: InheritanceDistributionMode = 'equal'
 ): LifeState {
   const livingChildren = (parentState.relations ?? []).filter(
     (r) => r.role === 'child' && r.alive
@@ -797,8 +801,12 @@ export function createHeirLife(
   const rawBirthYear = chosenChild?.birthYear ?? fallbackBirthYear;
   const heirBirthYear = clamp(Math.round(rawBirthYear), 1900, 2075);
 
-  // Realistic country, class, and closeness-weighted estate inheritance
-  const estateBreakdown = calculateDetailedEstateBreakdown(parentState, chosenChild?.id);
+  // Realistic country, class, and player-selected estate inheritance
+  const estateBreakdown = calculateDetailedEstateBreakdown(
+    parentState,
+    chosenChild?.id,
+    distributionMode
+  );
   const inheritedWealth = estateBreakdown.chosenChildShare?.amount ?? 0;
   const inheritedQ = estateBreakdown.inheritedQ;
   const inheritedHousing = estateBreakdown.housingInherited;

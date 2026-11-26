@@ -326,13 +326,13 @@ export const App: React.FC = () => {
   );
 
   const handleStartHeirLife = useCallback(
-    (childRelationId?: string) => {
+    (childRelationId?: string, distributionMode: 'equal' | 'sole_heir' = 'equal') => {
       if (!life) return;
       soundscape.unlock();
       const updatedDynasty = recordLifeEndInDynasty(life, childRelationId);
       setDynasty(updatedDynasty);
 
-      const heir = createHeirLife(life, childRelationId);
+      const heir = createHeirLife(life, childRelationId, distributionMode);
       setLife(heir);
       setPendingDecision(null);
       setPendingReflection(null);

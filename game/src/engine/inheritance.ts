@@ -1,5 +1,7 @@
-import type { CountryData, LifeState, PersonRelation, WealthQuintile } from '../types/game';
+import type { CountryData, LifeState, WealthQuintile } from '../types/game';
 import { clamp } from './math';
+
+export type InheritanceDistributionMode = 'equal' | 'sole_heir';
 
 export interface ChildInheritanceShare {
   childId: string;
@@ -37,6 +39,8 @@ export interface EstateBreakdown {
   trustVaultReason: string;
 
   // 4. Distributable Estate among Children
+  distributionMode: InheritanceDistributionMode;
+  hasBiologicalChildren: boolean;
   distributableEstate: number;
   childrenShares: ChildInheritanceShare[];
   chosenChildShare: ChildInheritanceShare | null;
@@ -203,7 +207,8 @@ export function calculateTerminalCareAndFuneral(
  */
 export function calculateDetailedEstateBreakdown(
   life: LifeState,
-  chosenChildId?: string
+  chosenChildId?: string,
+  distributionMode: InheritanceDistributionMode = 'equal'
 ): EstateBreakdown {
   const act = life.activities;
   const portfolioAssets = act
@@ -242,38 +247,43 @@ export function calculateDetailedEstateBreakdown(
   // 5. Remaining Distributable Estate among Children
   const distributableEstate = Math.max(0, estateAfterTax - trustVaultDeposit);
 
-  // 6. Child Division Weighted by Parent-Child Closeness (亲近值加权)
+  // 6. Realistic Child Division (Default: Statutory Equal Split; Optional: Will to Sole Heir)
   const livingChildren = (life.relations ?? []).filter((r) => r.role === 'child' && r.alive);
+  const hasBiologicalChildren = livingChildren.length > 0;
   const childrenShares: ChildInheritanceShare[] = [];
 
-  if (livingChildren.length > 0) {
-    // Calculate weights based on affinity (0 - 100)
-    // Higher affinity = significantly higher share!
-    const weights = livingChildren.map((child) => {
-      const aff = clamp(child.affinity ?? 60, 10, 100);
-      // Quadratic curve rewards high closeness: e.g. aff 90 gets weight 8100, aff 30 gets 900
-      const w = Math.round(Math.pow(aff, 1.35));
-      return { child, aff, w };
-    });
+  if (hasBiologicalChildren) {
+    const chosenId = chosenChildId && livingChildren.some((c) => c.id === chosenChildId)
+      ? chosenChildId
+      : livingChildren[0].id;
+    const count = livingChildren.length;
+    const equalBase = Math.floor(distributableEstate / count);
+    const equalRemainder = distributableEstate - equalBase * count;
 
-    const totalWeight = weights.reduce((sum, item) => sum + item.w, 0) || 1;
-
-    for (const item of weights) {
-      const { child, aff, w } = item;
-      const pct = (w / totalWeight) * 100;
-      const shareAmount = Math.round((distributableEstate * w) / totalWeight);
-      const isChosen = chosenChildId ? child.id === chosenChildId : child.id === livingChildren[0].id;
+    for (let i = 0; i < livingChildren.length; i++) {
+      const child = livingChildren[i];
+      const aff = clamp(child.affinity ?? 65, 0, 100);
+      const isChosen = child.id === chosenId;
+      let pct: number;
+      let shareAmount: number;
+      if (distributionMode === 'sole_heir') {
+        pct = isChosen ? 100 : 0;
+        shareAmount = isChosen ? distributableEstate : 0;
+      } else {
+        pct = Math.round((1000 / count)) / 10;
+        shareAmount = equalBase + (isChosen ? equalRemainder : 0);
+      }
 
       const closenessLabel =
         aff >= 85
-          ? '骨肉至亲 · 极为孝顺'
+          ? '骨肉至亲 · 感情深厚'
           : aff >= 70
-            ? '承欢膝下 · 感情笃厚'
+            ? '承欢膝下 · 关系融洽'
             : aff >= 50
               ? '常情往来 · 关系平稳'
               : aff >= 30
                 ? '偶有嫌隙 · 略有疏远'
-                : '形同陌路 · 极度疏离';
+                : '久未往来 · 关系疏离';
 
       childrenShares.push({
         childId: child.id,
@@ -281,8 +291,8 @@ export function calculateDetailedEstateBreakdown(
         sex: child.sex || 'M',
         age: child.age,
         affinity: aff,
-        weight: w,
-        percentage: Math.round(pct * 10) / 10,
+        weight: distributionMode === 'sole_heir' ? (isChosen ? 1 : 0) : 1,
+        percentage: pct,
         amount: shareAmount,
         isChosen,
         occupation: child.occupation,
@@ -290,10 +300,10 @@ export function calculateDetailedEstateBreakdown(
       });
     }
   } else {
-    // If no living children, clan nephew / adoptive heir receives the distributable amount
+    // No biological children: whichever adoptive/clan heir is chosen inherits 100%
     childrenShares.push({
       childId: chosenChildId || 'adoptive-heir',
-      name: '宗族过继嗣子',
+      name: '过继嗣子',
       sex: 'M',
       age: 20,
       affinity: 80,
@@ -301,7 +311,7 @@ export function calculateDetailedEstateBreakdown(
       percentage: 100,
       amount: distributableEstate,
       isChosen: true,
-      closenessLabel: '同宗晚辈 · 恪遵家范',
+      closenessLabel: '同宗过继 · 承继家业',
     });
   }
 
@@ -343,6 +353,8 @@ export function calculateDetailedEstateBreakdown(
     hasTrustVault,
     trustVaultDeposit,
     trustVaultReason,
+    distributionMode,
+    hasBiologicalChildren,
     distributableEstate,
     childrenShares,
     chosenChildShare,

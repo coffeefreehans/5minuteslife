@@ -13,7 +13,10 @@ import {
   loadDynasty,
   recordLifeEndInDynasty,
 } from '../engine/dynasty';
-import { calculateDetailedEstateBreakdown } from '../engine/inheritance';
+import {
+  calculateDetailedEstateBreakdown,
+  type InheritanceDistributionMode,
+} from '../engine/inheritance';
 
 interface EpilogueScreenProps {
   life: LifeState;
@@ -21,7 +24,7 @@ interface EpilogueScreenProps {
   currency: DisplayCurrency;
   resolvedTheme: 'light' | 'dark';
   onEnshrine: (farewellNote: string) => void;
-  onStartHeirLife: (childRelationId?: string) => void;
+  onStartHeirLife: (childRelationId?: string, distributionMode?: InheritanceDistributionMode) => void;
   onStartNewLife: () => void;
   onReturnHome: () => void;
   onOpenMemorials: () => void;
@@ -54,11 +57,12 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
 
   const candidates = useMemo(() => getSuccessionCandidates(life), [life]);
   const [selectedCandidateId, setSelectedCandidateId] = useState<string>(() => candidates[0]?.id);
+  const [distributionMode, setDistributionMode] = useState<InheritanceDistributionMode>('equal');
   const chosenCandidate = candidates.find((c) => c.id === selectedCandidateId) || candidates[0];
   const dynasty = useMemo(() => loadDynasty(life.lineageId), [life.lineageId, life.id]);
   const estateBreakdown = useMemo(
-    () => calculateDetailedEstateBreakdown(life, chosenCandidate?.id),
-    [life, chosenCandidate?.id]
+    () => calculateDetailedEstateBreakdown(life, chosenCandidate?.id, distributionMode),
+    [life, chosenCandidate?.id, distributionMode]
   );
   const grainResult = life.grainResult;
 
@@ -426,7 +430,7 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
               type="button"
               className="btn btn--pine"
               style={{ fontWeight: 700 }}
-              onClick={() => onStartHeirLife(chosenCandidate?.id)}
+              onClick={() => onStartHeirLife(chosenCandidate?.id, distributionMode)}
             >
               以【{chosenCandidate?.name}】接续家族香火 →
             </button>
@@ -505,14 +509,37 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
             }}
           >
             <div>
-              可供子女分家现款：
+              可供继承分家现款：
               <strong style={{ color: 'var(--forest)', fontSize: '0.94rem' }}>
                 ${estateBreakdown.distributableEstate.toLocaleString('en-US')}
               </strong>
               <span style={{ fontSize: '0.72rem', color: 'var(--muted)', marginLeft: 6 }}>
-                （依照与先辈【亲近值高低】加权倾斜分配）
+                {!estateBreakdown.hasBiologicalChildren
+                  ? '（无直系亲生子女，由选定的过继/领养嗣子全额承继 100%）'
+                  : distributionMode === 'sole_heir'
+                    ? '（已立遗嘱：全部由选定嗣子独承 100%）'
+                    : '（法定均分：由所有在世子女平均分配）'}
               </span>
             </div>
+
+            {estateBreakdown.hasBiologicalChildren && candidates.length > 1 && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={`btn btn--xs ${distributionMode === 'equal' ? 'btn--pine' : 'btn--secondary'}`}
+                  onClick={() => setDistributionMode('equal')}
+                >
+                  ⚖️ 法定均分
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn--xs ${distributionMode === 'sole_heir' ? 'btn--pine' : 'btn--secondary'}`}
+                  onClick={() => setDistributionMode('sole_heir')}
+                >
+                  📜 立遗嘱独承 (100%)
+                </button>
+              </div>
+            )}
 
             {estateBreakdown.housingInherited && (
               <span className="tag tag--pine" style={{ fontSize: '0.72rem' }}>
@@ -529,8 +556,12 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
 
         {/* Candidate Heirs Grid */}
         <div style={{ marginTop: 14 }}>
-          <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginBottom: 8, display: 'flex', justifyContent: 'space-between' }}>
-            <span>敕选家族接棒嗣子（点击挑选下一代扮演者，生前越孝顺亲近分得家产越多）：</span>
+          <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginBottom: 8, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+            <span>
+              {estateBreakdown.hasBiologicalChildren
+                ? '挑选家族接棒嗣子（点击切换下一代扮演者，可上方切换法定均分或立遗嘱独承）：'
+                : '膝下无亲生子女，请从以下候选晚辈中指定一位过继接棒（选定即承继 100% 遗产）：'}
+            </span>
             {chosenCandidate && (
               <span style={{ color: 'var(--forest)', fontWeight: 600 }}>
                 选定【{chosenCandidate.name}】开局继承：${(estateBreakdown.chosenChildShare?.amount ?? 0).toLocaleString('en-US')}
@@ -541,8 +572,11 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
             {candidates.map((cand) => {
               const active = (chosenCandidate?.id) === cand.id;
               const childShare = estateBreakdown.childrenShares.find((s) => s.childId === cand.id);
-              const shareAmount = childShare?.amount ?? 0;
-              const sharePct = childShare?.percentage ?? 100;
+              const isAdoptivePool = !estateBreakdown.hasBiologicalChildren;
+              const shareAmount = isAdoptivePool
+                ? estateBreakdown.distributableEstate
+                : (childShare?.amount ?? 0);
+              const sharePct = isAdoptivePool ? 100 : (childShare?.percentage ?? 0);
 
               return (
                 <div
@@ -565,7 +599,6 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
                     {active && <span style={{ color: 'var(--forest)', fontWeight: 800 }}>✓ 接棒嗣子</span>}
                   </div>
 
-                  {/* Closeness & Weighted Share */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, fontSize: '0.74rem' }}>
                     <span style={{ color: 'var(--forest)', fontWeight: 600 }}>
                       ❤️ 亲近值 {cand.affinity ?? 65}/100
@@ -575,11 +608,31 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
                     </span>
                   </div>
 
-                  <div style={{ fontSize: '0.78rem', color: 'var(--ink)', fontWeight: 700, marginTop: 4 }}>
-                    🪙 预期分得家产：${shareAmount.toLocaleString('en-US')}{' '}
-                    <span style={{ fontSize: '0.72rem', color: 'var(--muted)', fontWeight: 400 }}>
-                      (占 {sharePct}%)
-                    </span>
+                  <div style={{ fontSize: '0.78rem', color: active || estateBreakdown.hasBiologicalChildren ? 'var(--ink)' : 'var(--muted)', fontWeight: 700, marginTop: 4 }}>
+                    {isAdoptivePool ? (
+                      active ? (
+                        <>
+                          🪙 接棒继承：${shareAmount.toLocaleString('en-US')}{' '}
+                          <span style={{ fontSize: '0.72rem', color: 'var(--pine)', fontWeight: 500 }}>
+                            (占 100%)
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          🪙 若选其接棒可继承：${shareAmount.toLocaleString('en-US')}{' '}
+                          <span style={{ fontSize: '0.72rem', color: 'var(--muted)', fontWeight: 400 }}>
+                            (未选定)
+                          </span>
+                        </>
+                      )
+                    ) : (
+                      <>
+                        🪙 预期分得家产：${shareAmount.toLocaleString('en-US')}{' '}
+                        <span style={{ fontSize: '0.72rem', color: 'var(--muted)', fontWeight: 400 }}>
+                          (占 {sharePct}%)
+                        </span>
+                      </>
+                    )}
                   </div>
 
                   <div style={{ fontSize: '0.74rem', color: 'var(--muted)', marginTop: 4 }}>
