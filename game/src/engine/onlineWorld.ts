@@ -436,6 +436,73 @@ export function saveFriendDynasties(friends: OnlineFriendDynasty[]): void {
   }
 }
 
+export async function testCloudConnection(
+  apiBaseUrl: string
+): Promise<{ ok: boolean; latencyMs: number; dynasties?: number; matches?: number; error?: string }> {
+  const trimmed = apiBaseUrl.trim();
+  if (!trimmed) {
+    return { ok: false, latencyMs: 0, error: '未填写云端 Workers 地址，当前使用本地大世界镜像模式。' };
+  }
+  const started = Date.now();
+  const res = await tryFetchJson<{ ok: boolean; dynasties?: number; matches?: number }>(
+    trimmed,
+    '/api/health'
+  );
+  const latencyMs = Date.now() - started;
+  if (res?.ok) {
+    return { ok: true, latencyMs, dynasties: res.dynasties ?? 0, matches: res.matches ?? 0 };
+  }
+  return {
+    ok: false,
+    latencyMs,
+    error: '无法连接到指定的 Cloudflare Workers 接口（请检查地址、CORS 或服务状态），已自动回退本地镜像。',
+  };
+}
+
+export async function withdrawMatchListing(matchId: string): Promise<boolean> {
+  const id = loadOnlineIdentity();
+  if (id.apiBaseUrl) {
+    await tryFetchJson(id.apiBaseUrl, `/api/matches/${encodeURIComponent(matchId)}`, {
+      method: 'DELETE',
+    });
+  }
+  try {
+    const raw = localStorage.getItem(LOCAL_MATCH_KEY);
+    if (raw) {
+      const existing = JSON.parse(raw) as OnlineMatchListing[];
+      const next = existing.filter((m) => m.id !== matchId);
+      localStorage.setItem(LOCAL_MATCH_KEY, JSON.stringify(next));
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function removeFriendDynasty(dynastyCode: string): OnlineFriendDynasty[] {
+  const next = loadFriendDynasties().filter((f) => f.dynastyCode !== dynastyCode);
+  saveFriendDynasties(next);
+  return next;
+}
+
+function encodeUtf8Base64(str: string): string {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin);
+}
+
+function decodeUtf8Base64(b64: string): string {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 export function exportDynastyShareCard(
   life: LifeState,
   dynasty?: DynastyState | null
@@ -453,8 +520,7 @@ export function exportDynastyShareCard(
     tb: life.activities?.businesses[0]?.name,
     tp: life.activities?.properties[0]?.name,
   };
-  const json = JSON.stringify(payload);
-  return `5ML-${btoa(unescape(encodeURIComponent(json)))}`;
+  return `5ML-${encodeUtf8Base64(JSON.stringify(payload))}`;
 }
 
 export function importDynastyShareCard(
@@ -465,7 +531,7 @@ export function importDynastyShareCard(
     if (!trimmed.startsWith('5ML-')) {
       return { ok: false, error: '无效的家族名片码（应以 5ML- 开头）。' };
     }
-    const decoded = decodeURIComponent(escape(atob(trimmed.slice(4))));
+    const decoded = decodeUtf8Base64(trimmed.slice(4));
     const p = JSON.parse(decoded) as {
       c: string;
       dn: string;
@@ -477,14 +543,18 @@ export function importDynastyShareCard(
       tb?: string;
       tp?: string;
     };
+    const selfId = loadOnlineIdentity();
+    if (p.c && p.c === selfId.dynastyCode) {
+      return { ok: false, error: '不能导入自己家族的名片码哦，请粘贴好友发来的名片码！' };
+    }
     const friend: OnlineFriendDynasty = {
       dynastyCode: p.c || generateDynastyCode(),
       dynastyName: p.dn || '远方世家',
       playerName: p.pn || '神秘旅人',
       countryName: p.cn || '未知国度',
       countryFlag: p.cf || '🌍',
-      generations: p.g || 1,
-      netWorth: p.nw || 0,
+      generations: Math.max(1, Number(p.g) || 1),
+      netWorth: Number(p.nw) || 0,
       topBusiness: p.tb,
       topProperty: p.tp,
       friendshipScore: 60,

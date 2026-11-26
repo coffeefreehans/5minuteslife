@@ -156,6 +156,11 @@ function cloneState(state: LifeState): LifeState {
           ),
           yearlyCounters: { ...(state.activities.yearlyCounters ?? {}) },
           publishedMatchIds: [...(state.activities.publishedMatchIds ?? [])],
+          jointVentures: state.activities.jointVentures
+            ? Object.fromEntries(
+                Object.entries(state.activities.jointVentures).map(([k, v]) => [k, { ...v }])
+              )
+            : {},
         }
       : undefined,
   };

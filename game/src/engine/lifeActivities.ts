@@ -833,6 +833,9 @@ function shallowCloneWithActivities(state: LifeState): LifeState {
       ),
       yearlyCounters: { ...(act.yearlyCounters ?? {}) },
       publishedMatchIds: [...(act.publishedMatchIds ?? [])],
+      jointVentures: act.jointVentures
+        ? Object.fromEntries(Object.entries(act.jointVentures).map(([k, v]) => [k, { ...v }]))
+        : {},
     },
   };
 }
@@ -1186,15 +1189,20 @@ export function settleActivitiesAnnualTick(
     port.growthStocks = Math.max(0, Math.round(port.growthStocks * (1 + stockReturn)));
   }
 
-  // 7. Partner aging & joint venture dividends
+  // 7. Partner aging & joint venture dividends (per-life tracked, plus legacy field fallback)
   if (act.partner) {
     act.partner.age += 1;
     if (act.partner.status === 'married') {
       state.money += Math.round(act.partner.annualIncome * 0.35);
     }
   }
-  if (act.jointVentureIncome && act.jointVentureIncome > 0) {
-    state.money += act.jointVentureIncome;
+  const jvList = Object.values(act.jointVentures ?? {});
+  const jvAnnualTotal =
+    jvList.length > 0
+      ? jvList.reduce((sum, jv) => sum + jv.annualDividend, 0)
+      : act.jointVentureIncome ?? 0;
+  if (jvAnnualTotal > 0) {
+    state.money += jvAnnualTotal;
   }
 }
 

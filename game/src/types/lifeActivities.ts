@@ -205,6 +205,14 @@ export interface OnlineFriendDynasty {
 // ============================================================================
 // 6. AGGREGATE LIFE ACTIVITIES STATE ATTACHED TO LifeState
 // ============================================================================
+export interface JointVentureRecord {
+  dynastyCode: string;
+  dynastyName: string;
+  invested: number;
+  annualDividend: number;
+  startedYear: number;
+}
+
 export interface LifeActivitiesState {
   vitality: VitalityState;
   businesses: PlayerBusiness[];
@@ -218,4 +226,5 @@ export interface LifeActivitiesState {
   yearlyCounters?: Record<string, number>; // Per-year action counters (reset each year)
   publishedMatchIds?: string[];
   jointVentureIncome?: number;
+  jointVentures?: Record<string, JointVentureRecord>;
 }

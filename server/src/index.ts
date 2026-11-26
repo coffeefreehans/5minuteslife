@@ -14,7 +14,7 @@ export interface Env {
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 
@@ -46,6 +46,20 @@ export default {
     }
 
     const url = new URL(request.url);
+
+    // 0. Health Check & Live Stats
+    if (url.pathname === '/api/health' && request.method === 'GET') {
+      const [dynRow, matchRow] = await Promise.all([
+        env.DB.prepare('SELECT COUNT(*) as cnt FROM dynasties_leaderboard').first<{ cnt: number }>(),
+        env.DB.prepare('SELECT COUNT(*) as cnt FROM match_pool').first<{ cnt: number }>(),
+      ]);
+      return json({
+        ok: true,
+        dynasties: dynRow?.cnt ?? 0,
+        matches: matchRow?.cnt ?? 0,
+        ts: Date.now(),
+      });
+    }
 
     // 1. Daily Shared World Market Pulse
     if (url.pathname === '/api/world/market' && request.method === 'GET') {
@@ -173,6 +187,13 @@ export default {
           Date.now()
         )
         .run();
+      return json({ ok: true });
+    }
+
+    if (url.pathname.startsWith('/api/matches/') && request.method === 'DELETE') {
+      const matchId = decodeURIComponent(url.pathname.slice('/api/matches/'.length));
+      if (!matchId) return json({ ok: false, error: 'Missing match id' }, 400);
+      await env.DB.prepare('DELETE FROM match_pool WHERE id = ?1').bind(matchId).run();
       return json({ ok: true });
     }
 
