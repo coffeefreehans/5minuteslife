@@ -72,7 +72,6 @@ import { EraExplorerModal } from './components/EraExplorerModal';
 import { GlobalVillageModal } from './components/GlobalVillageModal';
 import { LanguageModal } from './components/LanguageModal';
 import { DynastyModal } from './components/DynastyModal';
-import { LifeActivitiesModal, type ActivityHubTab } from './components/LifeActivitiesModal';
 import { loadDynasty, recordLifeEndInDynasty, createInitialDynasty } from './engine/dynasty';
 import type { DynastyState } from './types/game';
 
@@ -128,8 +127,6 @@ export const App: React.FC = () => {
   const [careOpen, setCareOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
   const [dynastyModalOpen, setDynastyModalOpen] = useState(false);
-  const [activitiesOpen, setActivitiesOpen] = useState(false);
-  const [activitiesTab, setActivitiesTab] = useState<ActivityHubTab>('career');
   const [worldMarket, setWorldMarket] = useState<WorldMarketPulse | null>(null);
   const [dynasty, setDynasty] = useState<DynastyState | null>(() => loadDynasty());
   const [eraExplorerOpen, setEraExplorerOpen] = useState(false);
@@ -787,10 +784,12 @@ export const App: React.FC = () => {
             onReturnHome={handleReturnHome}
             onOpenLanguage={() => setLanguageOpen(true)}
             onOpenDynasty={() => setDynastyModalOpen(true)}
-            onOpenActivities={(tab) => {
-              setIsPlaying(false);
-              setActivitiesTab(tab ?? 'career');
-              setActivitiesOpen(true);
+            dynasty={dynasty}
+            worldMarket={worldMarket}
+            onUpdateLife={(nextLife) => {
+              setLife(nextLife);
+              saveActiveLife(nextLife);
+              setSavedLife(nextLife);
             }}
           />
         )}
@@ -889,24 +888,6 @@ export const App: React.FC = () => {
         onClose={() => setDynastyModalOpen(false)}
         onUpdateDynasty={setDynasty}
       />
-
-      {life && (
-        <LifeActivitiesModal
-          open={activitiesOpen}
-          initialTab={activitiesTab}
-          life={life}
-          dynasty={dynasty}
-          currency={currency}
-          formatMoney={formatLocalMoney}
-          worldMarket={worldMarket}
-          onUpdateLife={(nextLife) => {
-            setLife(nextLife);
-            saveActiveLife(nextLife);
-            setSavedLife(nextLife);
-          }}
-          onClose={() => setActivitiesOpen(false)}
-        />
-      )}
     </div>
   );
 };

@@ -3,6 +3,7 @@ import type {
   CountryData,
   DecisionDef,
   DisplayCurrency,
+  DynastyState,
   EducationLevel,
   HousingMode,
   LifeState,
@@ -10,12 +11,20 @@ import type {
   RelationActionType,
   RelationRole,
   SurvivalCurvePoint,
+  WorldMarketPulse,
   YearlyFocus,
   YearlyFocusDef,
 } from '../types/game';
 import { DecisionCard } from './DecisionCard';
 import { ReflectionCard } from './ReflectionCard';
 import { PeerDrawer } from './PeerDrawer';
+import { LifeHubPanel, type LifeSubTab } from './LifeHubPanel';
+import { OnlineWorldPanel } from './OnlineWorldPanel';
+import {
+  computeTotalNetWorth,
+  ensureActivities,
+  getMacroEconomyForYear,
+} from '../engine';
 import {
   LifeMapGrid,
   PixelPortrait,
@@ -25,7 +34,7 @@ import {
 import { useI18n } from '../i18n';
 
 export type PlaybackSpeed = 1 | 2 | 4 | 8 | 12 | 16;
-type StoryTab = 'story' | 'atlas' | 'country';
+type StoryTab = 'story' | 'life' | 'world' | 'atlas' | 'country';
 
 interface TimelineScreenProps {
   life: LifeState;
@@ -63,7 +72,9 @@ interface TimelineScreenProps {
   onReturnHome: () => void;
   onOpenLanguage?: () => void;
   onOpenDynasty?: () => void;
-  onOpenActivities?: (tab?: 'career' | 'romance' | 'assets' | 'leisure' | 'risk' | 'online') => void;
+  dynasty?: DynastyState | null;
+  worldMarket?: WorldMarketPulse | null;
+  onUpdateLife?: (nextLife: LifeState) => void;
 }
 
 const SPEEDS: PlaybackSpeed[] = [1, 2, 4, 8, 16];
@@ -212,10 +223,13 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   onReturnHome,
   onOpenLanguage,
   onOpenDynasty,
-  onOpenActivities,
+  dynasty,
+  worldMarket,
+  onUpdateLife,
 }) => {
   const { t, meta, tCountry } = useI18n();
   const [activeTab, setActiveTab] = useState<StoryTab>('story');
+  const [lifeSubTab, setLifeSubTab] = useState<LifeSubTab>('career');
   const [peerDrawerOpen, setPeerDrawerOpen] = useState(false);
   const [showStatExplain, setShowStatExplain] = useState(false);
   const [showCashflow, setShowCashflow] = useState(false);
@@ -523,6 +537,49 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               <StatRing label="社交" value={life.so} color="var(--terracotta)" />
             </div>
 
+            {(() => {
+              const act = ensureActivities(life);
+              const vit = act.vitality;
+              const macro = getMacroEconomyForYear(life.country, life.year);
+              return (
+                <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed var(--rule)', display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <div className="affinity-bar-wrap" style={{ fontSize: '0.73rem' }}>
+                    <span style={{ minWidth: 32, color: 'var(--muted)' }}>压力</span>
+                    <div className="affinity-track">
+                      <div
+                        className="affinity-fill"
+                        style={{
+                          width: `${vit.stress}%`,
+                          background: vit.stress >= 75 ? 'var(--terracotta)' : 'var(--honey)',
+                        }}
+                      />
+                    </div>
+                    <span style={{ fontFamily: 'var(--font-mono)', minWidth: 22, textAlign: 'right' }}>{vit.stress}</span>
+                  </div>
+                  <div className="affinity-bar-wrap" style={{ fontSize: '0.73rem' }}>
+                    <span style={{ minWidth: 32, color: 'var(--muted)' }}>疲劳</span>
+                    <div className="affinity-track">
+                      <div
+                        className="affinity-fill"
+                        style={{
+                          width: `${vit.fatigue}%`,
+                          background: vit.fatigue >= 75 ? 'var(--terracotta)' : 'var(--sage-blue)',
+                        }}
+                      />
+                    </div>
+                    <span style={{ fontFamily: 'var(--font-mono)', minWidth: 22, textAlign: 'right' }}>{vit.fatigue}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.71rem', color: 'var(--muted)', marginTop: 2 }}>
+                    <span>{macro.regimeLabel}</span>
+                    <span style={{ fontFamily: 'var(--font-mono)' }}>
+                      {macro.inflationRate >= 0 ? '+' : ''}
+                      {(macro.inflationRate * 100).toFixed(1)}% · CPI {macro.cpiIndex.toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
+
             {showStatExplain && (
               <div style={{ marginTop: 10, fontSize: '0.73rem', color: 'var(--muted)', lineHeight: 1.6 }}>
                 <div>• 健康（松绿）：随年龄自然变化，低于 30 会显著抬高死亡风险。</div>
@@ -536,17 +593,30 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           {/* 3. Wallet & Skills Note Card */}
           <section className="paper-card panel-card">
             <div className="panel-title">
-              <span>钱包与技能</span>
-              <button type="button" className="btn btn--pine btn--xs" onClick={onOpenSpend}>
-                花钱 · 投资
+              <span>钱包与资产</span>
+              <button
+                type="button"
+                className="btn btn--pine btn--xs"
+                onClick={() => {
+                  setLifeSubTab('assets');
+                  setActiveTab('life');
+                }}
+              >
+                打理资产
               </button>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div className="finance-row">
-                <span style={{ color: 'var(--muted)' }}>净资产 ({currency})</span>
-                <span className="finance-val" style={{ color: netWorth < 0 ? 'var(--terracotta)' : 'var(--ink)' }}>
-                  {formatMoney(netWorth, currency)}
+                <span style={{ color: 'var(--muted)' }}>总净资产 ({currency})</span>
+                <span className="finance-val" style={{ color: computeTotalNetWorth(life) < 0 ? 'var(--terracotta)' : 'var(--ink)' }}>
+                  {formatMoney(computeTotalNetWorth(life), currency)}
+                </span>
+              </div>
+              <div className="finance-row">
+                <span style={{ color: 'var(--muted)' }}>可用现金</span>
+                <span className="finance-val">
+                  {formatMoney(life.money, currency)}
                 </span>
               </div>
               <div className="finance-row">
@@ -555,6 +625,22 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                   {life.income > 0 ? `${formatMoney(life.income, currency)}/年` : '无收入'}
                 </span>
               </div>
+              {life.activities &&
+                (life.activities.businesses.length > 0 ||
+                  life.activities.properties.length > 0 ||
+                  life.activities.vehicles.length > 0) && (
+                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 2 }}>
+                    {life.activities.businesses.length > 0 && (
+                      <span className="tag tag--honey">🏢 {life.activities.businesses.length}家企</span>
+                    )}
+                    {life.activities.properties.length > 0 && (
+                      <span className="tag tag--pine">🏠 {life.activities.properties.length}套房</span>
+                    )}
+                    {life.activities.vehicles.length > 0 && (
+                      <span className="tag">🚗 {life.activities.vehicles.length}辆车</span>
+                    )}
+                  </div>
+                )}
               {life.investments > 0 && (
                 <div className="finance-row">
                   <span style={{ color: 'var(--muted)' }}>投资资产</span>
@@ -740,6 +826,24 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               type="button"
               role="tab"
               className="story-tab"
+              aria-selected={activeTab === 'life'}
+              onClick={() => setActiveTab('life')}
+            >
+              💼 事业与生活
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="story-tab"
+              aria-selected={activeTab === 'world'}
+              onClick={() => setActiveTab('world')}
+            >
+              🌐 平行世界
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="story-tab"
               aria-selected={activeTab === 'atlas'}
               onClick={() => setActiveTab('atlas')}
             >
@@ -758,6 +862,31 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               {t('timeline.tabCountry')}
             </button>
           </nav>
+
+          {/* TAB: 💼 事业与生活 (原生融入故事书页) */}
+          {activeTab === 'life' && onUpdateLife && (
+            <LifeHubPanel
+              life={life}
+              dynasty={dynasty}
+              currency={currency}
+              formatMoney={formatMoney}
+              initialSubTab={lifeSubTab}
+              onUpdateLife={onUpdateLife}
+              onOpenLegacySpend={onOpenSpend}
+            />
+          )}
+
+          {/* TAB: 🌐 平行世界 (原生融入故事书页) */}
+          {activeTab === 'world' && onUpdateLife && (
+            <OnlineWorldPanel
+              life={life}
+              dynasty={dynasty}
+              currency={currency}
+              formatMoney={formatMoney}
+              worldMarket={worldMarket ?? null}
+              onUpdateLife={onUpdateLife}
+            />
+          )}
 
           {/* TAB 1: 📖 故事与此刻 */}
           {activeTab === 'story' && (
@@ -1114,27 +1243,6 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           </div>
 
           <div className="dock-cluster">
-            {onOpenActivities && (
-              <>
-                <button
-                  type="button"
-                  className="btn btn--primary btn--sm"
-                  style={{ fontWeight: 700 }}
-                  onClick={() => onOpenActivities('career')}
-                  title="打开模拟人生主动行动大厅（创业/婚恋/房车/消遣）"
-                >
-                  ⚡ 生活大厅
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--secondary btn--sm"
-                  onClick={() => onOpenActivities('online')}
-                  title="打开异步大世界联机（跨服相亲/好友串门/全球榜）"
-                >
-                  🌐 大世界
-                </button>
-              </>
-            )}
             {currentFocusDef && (
               <button
                 type="button"
