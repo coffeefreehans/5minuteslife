@@ -95,18 +95,29 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
     }
 
     const totalSteps = 14;
+    const targetIndex = countries.findIndex((c) => c.id === life.country.id);
     let step = 0;
+    let lastIdx = -1;
     let timerId: number | undefined;
 
     const tick = () => {
       step += 1;
       setRollStep(step);
-      setRollIndex(Math.floor(Math.random() * countries.length));
 
       if (step >= totalSteps) {
-        timerId = window.setTimeout(() => onRollComplete(), 220);
+        if (targetIndex >= 0) {
+          setRollIndex(targetIndex);
+        }
+        timerId = window.setTimeout(() => onRollComplete(), 480);
         return;
       }
+
+      let nextIdx = Math.floor(Math.random() * countries.length);
+      if (countries.length > 1 && nextIdx === lastIdx) {
+        nextIdx = (nextIdx + 1) % countries.length;
+      }
+      lastIdx = nextIdx;
+      setRollIndex(nextIdx);
       timerId = window.setTimeout(tick, 50 + step * 14);
     };
 
@@ -114,7 +125,7 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
     return () => {
       if (timerId !== undefined) window.clearTimeout(timerId);
     };
-  }, [rolling, countries, onRollComplete]);
+  }, [rolling, countries, life.country.id, onRollComplete]);
 
   const handleShareBirthCard = async () => {
     setExportState('busy');
@@ -130,13 +141,21 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
   };
 
   if (rolling) {
-    const preview = countries[rollIndex] ?? life.country;
+    const isLanded = rollStep >= 14;
+    const preview = isLanded ? life.country : (countries[rollIndex] ?? life.country);
     return (
       <main className="lottery-stage" aria-live="polite" aria-label="正在翻开新的人生扉页">
-        <span className="tag tag--pine">
+        <span className={`tag ${isLanded ? 'tag--honey' : 'tag--pine'}`}>
           {t('birth.rollingTitle')} · {String(rollStep).padStart(2, '0')} / 14
         </span>
-        <div className="lottery-reel">
+        <div
+          className="lottery-reel"
+          style={
+            isLanded
+              ? { borderColor: 'var(--pine)', boxShadow: '0 0 0 3px rgba(46,90,76,0.16)' }
+              : undefined
+          }
+        >
           <div className="lottery-country-name">
             {preview.flag ? `${preview.flag} ` : ''}
             {tCountry(preview)}
