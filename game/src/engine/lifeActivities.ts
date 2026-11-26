@@ -20,7 +20,19 @@ import type {
 } from '../types/game';
 import { generateName } from '../data';
 import { CAREER_TRACKS } from '../data/traitsAndCareers';
+import { getEffectiveNominalPpp, getMacroEconomyForYear } from './era';
 import { clamp, uid } from './math';
+
+/** Era- and inflation-adjusted nominal PPP for the player's current year */
+export function getEraNominalPpp(state: LifeState): number {
+  return getEffectiveNominalPpp(state.country, state.year);
+}
+
+/** Scale a 2024 baseline minimum USD floor to the current year's CPI level */
+function scaleMinUsd(state: LifeState, base2024Min: number): number {
+  const macro = getMacroEconomyForYear(state.country, state.year);
+  return Math.max(10, Math.round(base2024Min * Math.pow(macro.cpiIndex, 0.65)));
+}
 
 export interface ActivityActionResult {
   state: LifeState;
@@ -479,7 +491,9 @@ export function settleActivitiesAnnualTick(
     newLogs.push(entry);
   }
 
-  // 3. Businesses annual settlement
+  // 3. Businesses annual settlement (inflation/deflation & macro-cycle aware!)
+  const macro = getMacroEconomyForYear(state.country, state.year);
+  const nomPpp = getEraNominalPpp(state);
   const techTrend = worldMarket?.techStockTrend ?? 0.08;
   const tradeTrend = worldMarket?.tradeBoom ?? 0.05;
   let totalBizProfit = 0;
@@ -492,22 +506,22 @@ export function settleActivitiesAnnualTick(
       biz.strategy === 'aggressive' ? 0.42 : biz.strategy === 'conservative' ? 0.12 : 0.24;
 
     const macroBoost =
-      biz.industry === 'tech'
+      (biz.industry === 'tech'
         ? techTrend
         : biz.industry === 'trade'
           ? tradeTrend
-          : 0.04;
+          : 0.04) + macro.inflationRate * 0.6;
 
     const randomSwing = (Math.random() * 2 - 0.85) * stratVolatility;
     const skillFactor = 0.75 + (state.sm / 100) * 0.45 + (biz.reputation / 100) * 0.3;
     const baseRev =
-      Math.max(tpl.minCostUsd, state.country.ppp * tpl.baseAnnualRevMult) *
+      Math.max(scaleMinUsd(state, tpl.minCostUsd), nomPpp * tpl.baseAnnualRevMult) *
       (1 + (biz.level - 1) * 0.65) *
       (1 + biz.employees * 0.16);
 
     const revenue = Math.round(baseRev * skillFactor * stratMult * (1 + macroBoost + randomSwing));
-    const payroll = Math.round(biz.employees * Math.max(2000, state.country.ppp * 0.28));
-    const overhead = Math.round(baseRev * 0.42);
+    const payroll = Math.round(biz.employees * Math.max(scaleMinUsd(state, 2000), nomPpp * 0.28));
+    const overhead = Math.round(baseRev * (0.42 + Math.max(0, macro.inflationRate * 0.5)));
     const profit = revenue - payroll - overhead;
 
     biz.annualRevenue = Math.max(0, revenue);
@@ -516,17 +530,20 @@ export function settleActivitiesAnnualTick(
 
     if (profit > 0) {
       biz.reputation = clamp(biz.reputation + 2, 10, 100);
-      biz.valuation = Math.round(biz.valuation * (1.06 + Math.max(0, macroBoost) * 0.5) + profit * 0.8);
+      biz.valuation = Math.round(
+        biz.valuation * clamp(1.04 + macro.inflationRate + Math.max(0, macroBoost) * 0.35, 0.85, 1.35) +
+          profit * 0.75
+      );
     } else {
       biz.reputation = clamp(biz.reputation - 3, 10, 100);
-      biz.valuation = Math.max(1500, Math.round(biz.valuation * 0.88));
+      biz.valuation = Math.max(scaleMinUsd(state, 1500), Math.round(biz.valuation * (0.88 + macro.inflationRate * 0.3)));
     }
   }
 
   if (totalBizProfit !== 0) {
     state.money += totalBizProfit;
     state.peakIncome = Math.max(state.peakIncome, state.income + Math.max(0, totalBizProfit));
-    if (Math.abs(totalBizProfit) > (state.country.ppp || 10000) * 0.4) {
+    if (Math.abs(totalBizProfit) > nomPpp * 0.4) {
       const entry: LifeLogEntry = {
         id: uid('log'),
         age: state.age,
@@ -535,8 +552,8 @@ export function settleActivitiesAnnualTick(
         title: totalBizProfit > 0 ? '名下企业年度分红结算' : '名下企业遭遇经营亏损',
         text:
           totalBizProfit > 0
-            ? `你经营的 ${act.businesses.length} 家企业本年实现净利润 +$${totalBizProfit.toLocaleString()} PPP，分红已汇入账户。`
-            : `受市场波动与人力成本影响，名下企业本年净亏损 $${Math.abs(totalBizProfit).toLocaleString()} PPP。`,
+            ? `你经营的 ${act.businesses.length} 家企业本年实现净利润 +$${totalBizProfit.toLocaleString()}，分红已汇入账户。`
+            : `受市场波动与人力成本影响，名下企业本年净亏损 $${Math.abs(totalBizProfit).toLocaleString()}。`,
         tag: '自主创业',
         mood: totalBizProfit > 0 ? 'joy' : 'hardship',
       };
@@ -545,16 +562,16 @@ export function settleActivitiesAnnualTick(
     }
   }
 
-  // 4. Real Estate annual rent, maintenance & market value appreciation
-  const reTrend = worldMarket?.realEstateTrend ?? 0.04;
+  // 4. Real Estate annual rent, maintenance & market value (tracks CPI inflation/deflation!)
+  const reTrend = (worldMarket?.realEstateTrend ?? 0.03) + macro.inflationRate * 0.85;
   let netPropertyCash = 0;
   let hasSchoolDistrict = false;
 
   for (const prop of act.properties) {
-    const swing = (Math.random() - 0.42) * 0.06;
+    const swing = (Math.random() - 0.45) * 0.06;
     prop.currentValue = Math.max(
-      Math.round(prop.purchasePrice * 0.5),
-      Math.round(prop.currentValue * (1 + reTrend + swing))
+      Math.round(prop.purchasePrice * 0.45),
+      Math.round(prop.currentValue * clamp(1 + reTrend + swing, 0.82, 1.32))
     );
     prop.annualRent = Math.round(prop.currentValue * PROPERTY_CATALOG[prop.type].rentYield);
     prop.annualMaintenance = Math.round(prop.currentValue * PROPERTY_CATALOG[prop.type].maintRate);
@@ -569,7 +586,6 @@ export function settleActivitiesAnnualTick(
   state.money += netPropertyCash;
 
   if (hasSchoolDistrict) {
-    // School district home boosts living children's talent bonus automatically
     const children = (state.relations ?? []).filter((r) => r.role === 'child' && r.alive && r.age <= 18);
     for (const c of children) {
       const rec = act.childInvestments[c.id] ?? {
@@ -585,21 +601,22 @@ export function settleActivitiesAnnualTick(
 
   // 5. Vehicles maintenance & depreciation
   for (const veh of act.vehicles) {
-    veh.currentValue = Math.max(200, Math.round(veh.currentValue * 0.88));
+    veh.currentValue = Math.max(scaleMinUsd(state, 200), Math.round(veh.currentValue * (0.88 + macro.inflationRate * 0.35)));
     state.money -= veh.annualMaintenance;
   }
 
-  // 6. Financial Portfolio annual yield
+  // 6. Financial Portfolio annual yield (bank rate tracks inflation partially; stocks react to cycle)
   const port = act.portfolio;
   if (port.bankDeposit > 0) {
-    port.bankDeposit = Math.round(port.bankDeposit * 1.032);
+    const depositRate = clamp(0.015 + Math.max(0, macro.inflationRate * 0.65), 0.005, 0.14);
+    port.bankDeposit = Math.round(port.bankDeposit * (1 + depositRate));
   }
   if (port.indexFund > 0) {
-    const idxReturn = 0.068 + (Math.random() - 0.48) * 0.14;
+    const idxReturn = 0.045 + macro.inflationRate * 0.75 + (Math.random() - 0.48) * 0.14;
     port.indexFund = Math.max(0, Math.round(port.indexFund * (1 + idxReturn)));
   }
   if (port.growthStocks > 0) {
-    const stockReturn = techTrend + (Math.random() - 0.48) * 0.34;
+    const stockReturn = techTrend + macro.inflationRate * 0.5 + (Math.random() - 0.48) * 0.34;
     port.growthStocks = Math.max(0, Math.round(port.growthStocks * (1 + stockReturn)));
   }
 
@@ -619,7 +636,7 @@ export function settleActivitiesAnnualTick(
 // 1. CAREER & ENTREPRENEURSHIP ACTIONS
 // ============================================================================
 export function generateJobListings(state: LifeState): JobListing[] {
-  const ppp = Math.max(3000, state.country.ppp || 15000);
+  const ppp = getEraNominalPpp(state);
   const companyPrefixes = ['宏远', '星辰', '新纪元', '华鼎', '蔚蓝', '盛世', '博雅', '启明'];
   const companySuffixes = ['集团', '科技有限公司', '实业', '事务所', '国际贸易', '工作室'];
 
@@ -739,7 +756,7 @@ export function performWorkAction(
   // side_hustle
   const warn = applyFatigueAndStress(next, 20, 12);
   const hustleIncome = Math.round(
-    Math.max(500, (next.country.ppp || 12000) * (0.1 + Math.random() * 0.14))
+    Math.max(scaleMinUsd(next, 500), getEraNominalPpp(next) * (0.1 + Math.random() * 0.14))
   );
   next.money += hustleIncome;
   const hustles = ['下班跑网约车/外卖', '夜市摆摊卖手作', '做短视频自媒体接商单', '周末做线上家教'];
@@ -751,7 +768,7 @@ export function performWorkAction(
 
 export function getBusinessStartupCost(state: LifeState, industry: BusinessIndustry): number {
   const tpl = BUSINESS_TEMPLATES[industry];
-  return Math.max(tpl.minCostUsd, Math.round((state.country.ppp || 12000) * tpl.baseStartupPppMult));
+  return Math.max(scaleMinUsd(state, tpl.minCostUsd), Math.round(getEraNominalPpp(state) * tpl.baseStartupPppMult));
 }
 
 export function startBusiness(
@@ -923,7 +940,7 @@ export function generateDatingCandidates(
   onlineListings: OnlineMatchListing[] = []
 ): DatingCandidate[] {
   const targetSex: Gender = state.sex === 'M' ? 'F' : 'M';
-  const ppp = Math.max(4000, state.country.ppp || 15000);
+  const ppp = getEraNominalPpp(state);
   const jobs = ['设计师', '外科医生', '软件工程师', '中学教师', '会计师', '咖啡店长', '律师', '投资经理', '自由摄影师'];
 
   const locals: DatingCandidate[] = Array.from({ length: 4 }).map((_, i) => {
@@ -1043,7 +1060,7 @@ export function interactWithPartner(
   if (!partner) {
     return { state, ok: false, message: '你目前单身，先去相亲市场邂逅有缘人吧。', mood: 'neutral' };
   }
-  const ppp = Math.max(4000, next.country.ppp || 15000);
+  const ppp = getEraNominalPpp(next);
 
   if (action === 'date') {
     const cost = Math.round(Math.max(120, ppp * 0.02));
@@ -1232,7 +1249,7 @@ export function investInChild(
   const prog = CHILD_PROGRAMS.find((p) => p.id === programId);
   if (!prog) return { state, ok: false, message: '无效的培养项目。', mood: 'neutral' };
 
-  const cost = Math.max(prog.minCost, Math.round((next.country.ppp || 12000) * prog.costMult));
+  const cost = Math.max(scaleMinUsd(next, prog.minCost), Math.round(getEraNominalPpp(next) * prog.costMult));
   if (next.money < cost) {
     return { state, ok: false, message: `学费不足（需 $${cost.toLocaleString()} PPP）。`, mood: 'hardship' };
   }
@@ -1260,7 +1277,7 @@ export function investInChild(
 // ============================================================================
 export function getPropertyPrice(state: LifeState, type: PropertyType): number {
   const tpl = PROPERTY_CATALOG[type];
-  return Math.max(tpl.minPriceUsd, Math.round((state.country.ppp || 15000) * tpl.pppMult));
+  return Math.max(scaleMinUsd(state, tpl.minPriceUsd), Math.round(getEraNominalPpp(state) * tpl.pppMult));
 }
 
 export function buyProperty(
@@ -1345,7 +1362,7 @@ export function sellProperty(state: LifeState, propId: string): ActivityActionRe
 
 export function getVehiclePrice(state: LifeState, type: VehicleType): number {
   const tpl = VEHICLE_CATALOG[type];
-  return Math.max(tpl.minPriceUsd, Math.round((state.country.ppp || 15000) * tpl.pppMult));
+  return Math.max(scaleMinUsd(state, tpl.minPriceUsd), Math.round(getEraNominalPpp(state) * tpl.pppMult));
 }
 
 export function buyVehicle(state: LifeState, type: VehicleType): ActivityActionResult {
@@ -1436,7 +1453,7 @@ export function doLeisureActivity(
   const next = shallowCloneWithActivities(state);
   const act = next.activities!;
   const vit = act.vitality;
-  const ppp = Math.max(4000, next.country.ppp || 15000);
+  const ppp = getEraNominalPpp(next);
 
   if (vit.jailYearsLeft > 0) {
     return { state, ok: false, message: '服刑期间无法外出休闲。', mood: 'hardship' };
@@ -1535,7 +1552,7 @@ export function doRiskActivity(
   const next = shallowCloneWithActivities(state);
   const act = next.activities!;
   const vit = act.vitality;
-  const ppp = Math.max(4000, next.country.ppp || 15000);
+  const ppp = getEraNominalPpp(next);
 
   if (vit.jailYearsLeft > 0) {
     return { state, ok: false, message: '你正在服刑，老实改造争取早日出狱吧。', mood: 'hardship' };

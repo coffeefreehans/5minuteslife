@@ -626,8 +626,10 @@ function createNewLifeCore(mode: GameMode, options?: CreateLifeOptions): LifeSta
     mood: 'milestone',
   };
 
-  const baseMoney = isRoyal ? 500000 : Math.round(householdIncome * 0.15 * (q / 3));
-  const initialMoney = baseMoney + inheritedWealth;
+  // A 0-year-old newborn has NO personal savings of their own!
+  // Family wealth quintile (Q1-Q5) represents parents' standard of living, not cash in a baby's wallet.
+  // Only explicit Dynasty inheritance from a deceased parent grants starting personal estate.
+  const initialMoney = Math.max(0, Math.round(inheritedWealth));
 
   const initialSnapshot: YearSnapshot = {
     age: 0,

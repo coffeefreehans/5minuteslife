@@ -358,3 +358,156 @@ export function getHeadlinesForYear(
     return true;
   });
 }
+
+// ============================================================================
+// MACRO ECONOMY: INFLATION / DEFLATION & NOMINAL CPI ENGINE (1900 - 2125)
+// ============================================================================
+export interface MacroYearEconomy {
+  year: number;
+  inflationRate: number;   // Annual CPI change, e.g. -0.068 (-6.8% deflation) to +0.25 (+25% high inflation)
+  wageGrowthRate: number;  // Annual nominal wage growth (real growth + partial inflation pass-through)
+  cpiIndex: number;        // Cumulative nominal price index (2024 = 1.00)
+  regime: 'deflation' | 'low_inflation' | 'moderate' | 'high_inflation' | 'stagflation';
+  regimeLabel: string;
+}
+
+const HIGH_INFLATION_COUNTRIES = new Set([
+  'ARG', 'TUR', 'VEN', 'ZWE', 'LBN', 'IRN', 'SDN', 'EGY', 'NGA', 'PAK',
+]);
+const LOW_INFLATION_COUNTRIES = new Set(['JPN', 'CHE', 'SGP', 'DEU', 'CHN', 'KOR', 'TWN']);
+
+/**
+ * Deterministic realistic annual inflation/deflation rate & cumulative CPI index
+ * reflecting real-world economic eras (1929 Great Depression deflation, 1970s oil stagflation,
+ * Japan's lost decades deflation, 2008 GFC, 2021-2023 post-COVID inflation, future cycles).
+ */
+export function getMacroEconomyForYear(
+  country: CountryData,
+  calendarYear: number
+): MacroYearEconomy {
+  const yr = clamp(Math.round(calendarYear), 1900, 2125);
+
+  let inf = 0.026;
+  let realWageGrowth = 0.018;
+
+  if (yr >= 1929 && yr <= 1933) {
+    inf = -0.068;
+    realWageGrowth = -0.045;
+  } else if (yr >= 1914 && yr <= 1920) {
+    inf = 0.115;
+    realWageGrowth = -0.015;
+  } else if (yr >= 1940 && yr <= 1948) {
+    inf = 0.095;
+    realWageGrowth = 0.005;
+  } else if (yr >= 1950 && yr <= 1970) {
+    inf = 0.024;
+    realWageGrowth = 0.032;
+  } else if (yr >= 1973 && yr <= 1982) {
+    inf = 0.098;
+    realWageGrowth = -0.012;
+  } else if (yr >= 1983 && yr <= 2007) {
+    inf = 0.034;
+    realWageGrowth = 0.022;
+  } else if (yr === 2008 || yr === 2009) {
+    inf = -0.008;
+    realWageGrowth = -0.025;
+  } else if (yr >= 2010 && yr <= 2020) {
+    inf = 0.018;
+    realWageGrowth = 0.016;
+  } else if (yr >= 2021 && yr <= 2023) {
+    inf = 0.068;
+    realWageGrowth = -0.006;
+  } else if (yr >= 2024 && yr <= 2030) {
+    const cycle = Math.sin((yr - 2024) * 1.1) * 0.014;
+    inf = 0.024 + cycle;
+    realWageGrowth = 0.015;
+  } else if (yr > 2030) {
+    const wave = Math.sin((yr - 2030) * 0.55) * 0.036;
+    inf = 0.02 + wave;
+    realWageGrowth = wave < -0.015 ? 0.005 : 0.02;
+  }
+
+  if (country.id === 'JPN' && yr >= 1995 && yr <= 2021) {
+    inf = -0.009 + Math.sin(yr * 0.8) * 0.006;
+    realWageGrowth = -0.003;
+  } else if (country.id === 'CHN' && yr >= 1978 && yr <= 2015) {
+    realWageGrowth += 0.055;
+    if (yr >= 1988 && yr <= 1995) inf += 0.065;
+  } else if (country.id === 'CHN' && yr >= 2023 && yr <= 2027) {
+    inf = 0.003 + Math.sin(yr * 1.3) * 0.008;
+    realWageGrowth = 0.018;
+  } else if (HIGH_INFLATION_COUNTRIES.has(country.id)) {
+    inf += 0.095 + Math.abs(Math.sin(yr * 0.9)) * 0.08;
+    realWageGrowth -= 0.018;
+  } else if (LOW_INFLATION_COUNTRIES.has(country.id)) {
+    inf -= 0.006;
+  }
+
+  const hash = ((yr * 37 + country.id.charCodeAt(0) * 13 + country.id.charCodeAt(1) * 7) % 19) - 9;
+  inf = clamp(Math.round((inf + hash * 0.0012) * 1000) / 1000, -0.12, 0.35);
+
+  const passThrough = inf > 0.06 ? 0.72 : inf < 0 ? 0.8 : 0.92;
+  const wageGrowthRate = clamp(
+    Math.round((realWageGrowth + inf * passThrough) * 1000) / 1000,
+    -0.12,
+    0.3
+  );
+
+  let cpiIndex: number;
+  if (yr <= 2024) {
+    const yearsBack = 2024 - yr;
+    const avgAnnualInf = HIGH_INFLATION_COUNTRIES.has(country.id)
+      ? 0.048
+      : country.id === 'JPN'
+        ? 0.024
+        : 0.032;
+    cpiIndex = Math.max(0.025, Math.exp(-avgAnnualInf * yearsBack));
+  } else {
+    const yearsAhead = yr - 2024;
+    const avgFutureInf = HIGH_INFLATION_COUNTRIES.has(country.id) ? 0.045 : 0.023;
+    cpiIndex = Math.min(8.5, Math.exp(avgFutureInf * yearsAhead));
+  }
+  cpiIndex = Math.round(cpiIndex * 1000) / 1000;
+
+  let regime: MacroYearEconomy['regime'] = 'moderate';
+  let regimeLabel = '⚖️ 物价温和';
+  if (inf <= -0.025) {
+    regime = 'deflation';
+    regimeLabel = '📉 显著通缩';
+  } else if (inf < 0) {
+    regime = 'deflation';
+    regimeLabel = '📉 温和通缩';
+  } else if (inf < 0.015) {
+    regime = 'low_inflation';
+    regimeLabel = '🧊 低通胀';
+  } else if (inf >= 0.075 && realWageGrowth < 0) {
+    regime = 'stagflation';
+    regimeLabel = '🔥 高通胀/滞胀';
+  } else if (inf >= 0.06) {
+    regime = 'high_inflation';
+    regimeLabel = '🔥 显著通胀';
+  } else {
+    regime = 'moderate';
+    regimeLabel = '📈 温和通胀';
+  }
+
+  return {
+    year: yr,
+    inflationRate: inf,
+    wageGrowthRate,
+    cpiIndex,
+    regime,
+    regimeLabel,
+  };
+}
+
+/**
+ * Era-adjusted nominal economic baseline (USD PPP scaled by real historical GDP/capita
+ * AND the calendar year's nominal CPI price level).
+ */
+export function getEffectiveNominalPpp(country: CountryData, calendarYear: number): number {
+  const eraCountry = applyEraCountryAdjustments(country, calendarYear);
+  const macro = getMacroEconomyForYear(country, calendarYear);
+  const nominalScale = Math.pow(macro.cpiIndex, 0.65);
+  return Math.max(120, Math.round(eraCountry.ppp * nominalScale));
+}

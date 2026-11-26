@@ -38,8 +38,10 @@ import { computeInformalRate, computeLogNormalIncome, createNewLife } from './bi
 import type { CreateLifeOptions } from './birth';
 import {
   applyEraCountryAdjustments,
+  getEffectiveNominalPpp,
   getEraRiskFactors,
   getHeadlinesForYear,
+  getMacroEconomyForYear,
 } from './era';
 import { evaluateGrain } from './grain';
 import {
@@ -358,6 +360,27 @@ function updateEducationAndCareer(
       enterWorkforce(state, eraCountry, newLogs, 0.65);
     }
   } else if (state.age === 18) {
+    // Coming-of-age parental support / college startup fund for affluent families (Q4-Q5 or Royal),
+    // scaled realistically to the calendar year's nominal economy (instead of giving babies cash at age 0!)
+    if ((state.q >= 4 || state.isRoyal) && (state.family.fatherAlive || state.family.motherAlive)) {
+      const nomPpp = getEffectiveNominalPpp(state.country, state.year);
+      const gift = state.isRoyal
+        ? Math.round(nomPpp * 6.0)
+        : state.q === 5
+          ? Math.round(nomPpp * 0.55)
+          : Math.round(nomPpp * 0.22);
+      if (gift > 0) {
+        state.money += gift;
+        appendLog(state, newLogs, {
+          kind: 'milestone',
+          title: '成年礼与家庭起步资助',
+          text: `18 岁成年之际，父母将多年为你攒下的起步资金 +$${gift.toLocaleString()} 交到你手中，助你求学或独立立业。`,
+          tag: '成年起步',
+          mood: 'joy',
+        });
+      }
+    }
+
     if (state.inSchool && state.education === 'highschool' && !state.flags.droppedOut) {
       const uniProb = clamp(
         (eraCountry.ter / 100) * ruralPenalty * wealthFactor * (0.7 + state.sm / 150),
@@ -556,9 +579,11 @@ function enterWorkforce(
           ? 1.0
           : 0.78;
   const traitMods = aggregateTraitModifiers(state.traits ?? []);
-  const baseInc = computeLogNormalIncome(eraCountry, state.q);
+  const macro = getMacroEconomyForYear(state.country, state.year);
+  const nominalCpiScale = Math.pow(macro.cpiIndex, 0.65);
+  const baseInc = Math.max(80, Math.round(computeLogNormalIncome(eraCountry, state.q) * nominalCpiScale));
   state.income = Math.max(
-    300,
+    80,
     Math.round(
       baseInc *
         eduBoost *
@@ -584,11 +609,39 @@ function enterWorkforce(
 /**
  * Engel's law annual household finance settlement + detailed AnnualCashflow breakdown
  */
-function settleFinances(state: LifeState, eraCountry: LifeState['country']): void {
+function settleFinances(
+  state: LifeState,
+  eraCountry: LifeState['country'],
+  newLogs?: LifeLogEntry[]
+): void {
+  const macro = getMacroEconomyForYear(state.country, state.year);
+
   if (state.investments > 0) {
-    const annualReturn = 0.045 + (Math.random() * 0.06 - 0.025);
+    // Investments hedge part of inflation, or dip during severe deflation
+    const annualReturn = 0.032 + macro.inflationRate * 0.65 + (Math.random() * 0.06 - 0.028);
     const gain = Math.round(state.investments * annualReturn);
     state.investments = Math.max(0, state.investments + gain);
+  }
+
+  // Log notable inflation/deflation waves periodically when adult
+  if (newLogs && state.age >= 18 && state.age % 5 === 0) {
+    if (macro.inflationRate >= 0.075) {
+      appendLog(state, newLogs, {
+        kind: 'headline',
+        title: `${state.year}年 · ${macro.regimeLabel} (+${(macro.inflationRate * 100).toFixed(1)}%)`,
+        text: `物价大幅攀升，现金购买力持续缩水，生活开支明显加重，但房产与实业资产名义估值随之水涨船高。`,
+        tag: '宏观通胀',
+        mood: 'hardship',
+      });
+    } else if (macro.inflationRate <= -0.02) {
+      appendLog(state, newLogs, {
+        kind: 'headline',
+        title: `${state.year}年 · ${macro.regimeLabel} (${(macro.inflationRate * 100).toFixed(1)}%)`,
+        text: `经济陷入通货紧缩，物价与资产估值承压、工资增长停滞，手持现金的相对购买力上升，而背负债务压力加重。`,
+        tag: '宏观通缩',
+        mood: 'hardship',
+      });
+    }
   }
 
   if (state.age < 18 && state.income <= 0) {
@@ -606,9 +659,15 @@ function settleFinances(state: LifeState, eraCountry: LifeState['country']): voi
   }
 
   if (state.income > 0 && state.occupation !== '退休' && state.career.unemployedYears === 0) {
-    const growth = state.age < 40 ? 1.022 : state.age < 55 ? 1.008 : 0.985;
-    state.income = Math.max(250, Math.round(state.income * growth));
+    // Combine age productivity curve with era's nominal wage growth (inflation/deflation aware!)
+    const ageSlope = state.age < 38 ? 0.014 : state.age < 55 ? 0.004 : -0.012;
+    const totalWageGrowth = clamp(1 + macro.wageGrowthRate + ageSlope, 0.85, 1.32);
+    state.income = Math.max(80, Math.round(state.income * totalWageGrowth));
     state.peakIncome = Math.max(state.peakIncome, state.income);
+  } else if (state.income > 0 && state.occupation === '退休') {
+    // Pensions adjust partially for CPI inflation
+    const pensionAdj = clamp(1 + Math.max(0, macro.inflationRate * 0.65), 0.98, 1.12);
+    state.income = Math.max(80, Math.round(state.income * pensionAdj));
   }
 
   const income = state.income;
@@ -626,10 +685,12 @@ function settleFinances(state: LifeState, eraCountry: LifeState['country']): voi
     return;
   }
 
+  // Real inflation squeeze: when inflation outpaces wage growth, living cost share rises!
+  const inflationSqueeze = clamp(1 + (macro.inflationRate - macro.wageGrowthRate) * 1.6, 0.88, 1.24);
   const engelRate = clamp(
-    0.62 - 0.12 * Math.log(Math.max(300, income) / 1000),
+    0.62 - 0.12 * Math.log(Math.max(300, income / Math.max(0.05, Math.pow(macro.cpiIndex, 0.65))) / 1000),
     0.08,
-    0.66
+    0.68
   );
   const saveFactor = state.yearlyFocus === 'save' ? 0.86 : 1.0;
 
@@ -643,10 +704,14 @@ function settleFinances(state: LifeState, eraCountry: LifeState['country']): voi
         : housingMode === 'owned'
           ? 0.04
           : 0.06;
-  const housingCost = Math.round(income * housingRate);
+  const housingCost = Math.round(income * housingRate * (housingMode === 'rent' ? inflationSqueeze : 1));
 
   const livingCost = Math.round(
-    income * Math.max(0.06, engelRate - 0.1) * saveFactor * (1 + 0.28 * state.family.dependents)
+    income *
+      Math.max(0.06, engelRate - 0.1) *
+      saveFactor *
+      inflationSqueeze *
+      (1 + 0.28 * state.family.dependents)
   );
 
   const educationCost =
@@ -1268,8 +1333,8 @@ export function advanceYear(
   // 2. Yearly focus modifiers
   applyYearlyFocusEffects(state);
 
-  // 3. Annual finances (Engel's law + detailed cashflow)
-  settleFinances(state, eraCountry);
+  // 3. Annual finances (Engel's law + detailed cashflow + inflation/deflation)
+  settleFinances(state, eraCountry, newLogs);
 
   // 3.5 Sims-style Life Activities settlement (Businesses, Real Estate, Vehicles, Portfolio, Stress/Fatigue)
   settleActivitiesAnnualTick(state, newLogs, worldMarket);

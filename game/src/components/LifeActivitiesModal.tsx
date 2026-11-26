@@ -30,6 +30,8 @@ import {
   generateDatingCandidates,
   generateJobListings,
   getBusinessStartupCost,
+  getEraNominalPpp,
+  getMacroEconomyForYear,
   getPropertyPrice,
   getVehiclePrice,
   importDynastyShareCard,
@@ -141,6 +143,8 @@ export const LifeActivitiesModal: React.FC<LifeActivitiesModalProps> = ({
 
   const act = useMemo(() => ensureActivities(life), [life]);
   const vit = act.vitality;
+  const macro = useMemo(() => getMacroEconomyForYear(life.country, life.year), [life.country, life.year]);
+  const eraNominalPpp = useMemo(() => getEraNominalPpp(life), [life.country, life.year]);
   const totalNetWorth = useMemo(() => computeTotalNetWorth(life), [life]);
   const jobListings = useMemo(() => generateJobListings(life), [life.year, life.age, life.sm]);
   const livingChildren = useMemo(
@@ -310,6 +314,14 @@ export const LifeActivitiesModal: React.FC<LifeActivitiesModalProps> = ({
                 <span>⚡ 生活行动大厅</span>
                 <span className="tag tag--pine" style={{ fontSize: '0.72rem' }}>
                   {life.age}岁 · {life.year}年 · {life.country.flag} {life.country.name}
+                </span>
+                <span
+                  className="tag tag--honey"
+                  style={{ fontSize: '0.72rem' }}
+                  title={`当年物价指数 CPI ${macro.cpiIndex.toFixed(2)}（以2024年=1.00为基准），名义工资增速 ${(macro.wageGrowthRate * 100).toFixed(1)}%`}
+                >
+                  {macro.regimeLabel} {macro.inflationRate >= 0 ? '+' : ''}
+                  {(macro.inflationRate * 100).toFixed(1)}% · CPI {macro.cpiIndex.toFixed(2)}
                 </span>
                 {vit.jailYearsLeft > 0 && (
                   <span className="tag" style={{ background: '#B5413C', color: '#fff', fontSize: '0.72rem' }}>
@@ -903,7 +915,7 @@ export const LifeActivitiesModal: React.FC<LifeActivitiesModalProps> = ({
                     ] as const
                   ).map((item) => {
                     const val = act.portfolio[item.key];
-                    const unit = Math.max(1000, Math.round((life.country.ppp || 12000) * 0.25));
+                    const unit = Math.max(50, Math.round(eraNominalPpp * 0.25));
                     return (
                       <div key={item.key} style={{ padding: 10, borderRadius: 8, border: '1px solid var(--rule)', background: 'var(--paper-warm)' }}>
                         <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>{item.label}</div>
