@@ -57,7 +57,7 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
 
   const candidates = useMemo(() => getSuccessionCandidates(life), [life]);
   const [selectedCandidateId, setSelectedCandidateId] = useState<string>(() => candidates[0]?.id);
-  const [distributionMode, setDistributionMode] = useState<InheritanceDistributionMode>('equal');
+  const [distributionMode, setDistributionMode] = useState<InheritanceDistributionMode>('affinity');
   const chosenCandidate = candidates.find((c) => c.id === selectedCandidateId) || candidates[0];
   const dynasty = useMemo(() => loadDynasty(life.lineageId), [life.lineageId, life.id]);
   const estateBreakdown = useMemo(
@@ -514,16 +514,23 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
                 ${estateBreakdown.distributableEstate.toLocaleString('en-US')}
               </strong>
               <span style={{ fontSize: '0.72rem', color: 'var(--muted)', marginLeft: 6 }}>
-                {!estateBreakdown.hasBiologicalChildren
-                  ? '（无直系亲生子女，由选定的过继/领养嗣子全额承继 100%）'
+                {distributionMode === 'affinity'
+                  ? '（按所有候选继承人与先辈【亲近值高低】加权比例分配）'
                   : distributionMode === 'sole_heir'
                     ? '（已立遗嘱：全部由选定嗣子独承 100%）'
-                    : '（法定均分：由所有在世子女平均分配）'}
+                    : '（法定均分：由所有候选继承人平均分配）'}
               </span>
             </div>
 
-            {estateBreakdown.hasBiologicalChildren && candidates.length > 1 && (
+            {candidates.length > 1 && (
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={`btn btn--xs ${distributionMode === 'affinity' ? 'btn--pine' : 'btn--secondary'}`}
+                  onClick={() => setDistributionMode('affinity')}
+                >
+                  ❤️ 按亲近值分
+                </button>
                 <button
                   type="button"
                   className={`btn btn--xs ${distributionMode === 'equal' ? 'btn--pine' : 'btn--secondary'}`}
@@ -536,7 +543,7 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
                   className={`btn btn--xs ${distributionMode === 'sole_heir' ? 'btn--pine' : 'btn--secondary'}`}
                   onClick={() => setDistributionMode('sole_heir')}
                 >
-                  📜 立遗嘱独承 (100%)
+                  📜 独承 100%
                 </button>
               </div>
             )}
@@ -558,13 +565,11 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
         <div style={{ marginTop: 14 }}>
           <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginBottom: 8, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
             <span>
-              {estateBreakdown.hasBiologicalChildren
-                ? '挑选家族接棒嗣子（点击切换下一代扮演者，可上方切换法定均分或立遗嘱独承）：'
-                : '膝下无亲生子女，请从以下候选晚辈中指定一位过继接棒（选定即承继 100% 遗产）：'}
+              挑选家族接棒嗣子（选定后将直接从其当前年龄接续家族人生，并继承对应份额家产）：
             </span>
             {chosenCandidate && (
               <span style={{ color: 'var(--forest)', fontWeight: 600 }}>
-                选定【{chosenCandidate.name}】开局继承：${(estateBreakdown.chosenChildShare?.amount ?? 0).toLocaleString('en-US')}
+                选定【{chosenCandidate.name} · {chosenCandidate.age}岁】接棒继承：${(estateBreakdown.chosenChildShare?.amount ?? 0).toLocaleString('en-US')}
               </span>
             )}
           </div>
@@ -572,11 +577,8 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
             {candidates.map((cand) => {
               const active = (chosenCandidate?.id) === cand.id;
               const childShare = estateBreakdown.childrenShares.find((s) => s.childId === cand.id);
-              const isAdoptivePool = !estateBreakdown.hasBiologicalChildren;
-              const shareAmount = isAdoptivePool
-                ? estateBreakdown.distributableEstate
-                : (childShare?.amount ?? 0);
-              const sharePct = isAdoptivePool ? 100 : (childShare?.percentage ?? 0);
+              const shareAmount = childShare?.amount ?? 0;
+              const sharePct = childShare?.percentage ?? 0;
 
               return (
                 <div
@@ -608,31 +610,11 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
                     </span>
                   </div>
 
-                  <div style={{ fontSize: '0.78rem', color: active || estateBreakdown.hasBiologicalChildren ? 'var(--ink)' : 'var(--muted)', fontWeight: 700, marginTop: 4 }}>
-                    {isAdoptivePool ? (
-                      active ? (
-                        <>
-                          🪙 接棒继承：${shareAmount.toLocaleString('en-US')}{' '}
-                          <span style={{ fontSize: '0.72rem', color: 'var(--pine)', fontWeight: 500 }}>
-                            (占 100%)
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          🪙 若选其接棒可继承：${shareAmount.toLocaleString('en-US')}{' '}
-                          <span style={{ fontSize: '0.72rem', color: 'var(--muted)', fontWeight: 400 }}>
-                            (未选定)
-                          </span>
-                        </>
-                      )
-                    ) : (
-                      <>
-                        🪙 预期分得家产：${shareAmount.toLocaleString('en-US')}{' '}
-                        <span style={{ fontSize: '0.72rem', color: 'var(--muted)', fontWeight: 400 }}>
-                          (占 {sharePct}%)
-                        </span>
-                      </>
-                    )}
+                  <div style={{ fontSize: '0.78rem', color: 'var(--ink)', fontWeight: 700, marginTop: 4 }}>
+                    🪙 预期分得家产：${shareAmount.toLocaleString('en-US')}{' '}
+                    <span style={{ fontSize: '0.72rem', color: 'var(--muted)', fontWeight: 400 }}>
+                      (占 {sharePct}%)
+                    </span>
                   </div>
 
                   <div style={{ fontSize: '0.74rem', color: 'var(--muted)', marginTop: 4 }}>

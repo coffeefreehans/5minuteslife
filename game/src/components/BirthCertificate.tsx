@@ -260,7 +260,7 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
             <div className="polaroid-frame">
               <span className="washi-tape" aria-hidden="true" />
               <PixelPortrait
-                age={0}
+                age={life.age}
                 sex={life.sex}
                 region={life.country.p}
                 q={life.q}
@@ -275,7 +275,9 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
 
             <div style={{ minWidth: 0 }}>
               <div className="editorial-kicker" style={{ color: 'var(--pine)' }}>
-                {t('birth.chapter0')}
+                {life.age > 0
+                  ? `${t('common.genDynasty', { n: life.generation })} · ${life.age}${t('timeline.ageSuffix')} (${life.year})`
+                  : t('birth.chapter0')}
               </div>
               <h1 style={{ fontSize: '1.8rem', fontWeight: 700, lineHeight: 1.2, marginTop: 4 }}>
                 {life.name}

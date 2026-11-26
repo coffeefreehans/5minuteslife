@@ -22,6 +22,7 @@ import { COUNTRIES, generateName } from '../data';
 import { computeTargetLE, fitGompertzB } from './actuarial';
 import {
   applyEraCountryAdjustments,
+  getEffectiveNominalPpp,
   getEraLabel,
   resolveEraAndBirthYear,
   resolveEraBucket,
@@ -43,6 +44,7 @@ import {
 } from './math';
 import {
   calculateDetailedEstateBreakdown,
+  getSuccessionCandidates,
   type InheritanceDistributionMode,
 } from './inheritance';
 import { createInitialActivities } from './lifeActivities';
@@ -778,33 +780,35 @@ function buildHeirName(
 export function createHeirLife(
   parentState: LifeState,
   childRelationId?: string,
-  distributionMode: InheritanceDistributionMode = 'equal'
+  distributionMode: InheritanceDistributionMode = 'affinity'
 ): LifeState {
+  // Use the exact deterministic candidate list shared with EpilogueScreen & EstateBreakdown!
+  const allCandidates = getSuccessionCandidates(parentState);
+  const chosenCandidate =
+    (childRelationId ? allCandidates.find((c) => c.id === childRelationId) : undefined) ??
+    allCandidates[0];
+
   const livingChildren = (parentState.relations ?? []).filter(
     (r) => r.role === 'child' && r.alive
   );
   const chosenChild =
     (childRelationId ? livingChildren.find((c) => c.id === childRelationId) : undefined) ??
-    livingChildren[0];
+    undefined;
 
-  const heirSex: Gender = chosenChild?.sex ?? drawGender(parentState.country);
-  const heirName = buildHeirName(
-    parentState.name,
-    parentState.country,
-    heirSex,
-    chosenChild?.name
-  );
+  const heirSex: Gender = chosenCandidate?.sex ?? drawGender(parentState.country);
+  const heirName =
+    chosenCandidate?.name ??
+    buildHeirName(parentState.name, parentState.country, heirSex, chosenChild?.name);
 
-  // Determine realistic birth year of the child
-  const fallbackBirthYear =
-    parentState.birthYear + clamp(Math.round(parentState.age * 0.45), 22, 34);
-  const rawBirthYear = chosenChild?.birthYear ?? fallbackBirthYear;
-  const heirBirthYear = clamp(Math.round(rawBirthYear), 1900, 2075);
+  // CRITICAL: Heir starts at their ACTUAL current age in the year the parent died (NO 返老还童 to age 0!)
+  const heirAge = clamp(Math.round(chosenCandidate?.age ?? 21), 1, 75);
+  const takeoverYear = clamp(Math.round(parentState.year), 1900, 2130);
+  const heirBirthYear = clamp(takeoverYear - heirAge, 1900, 2120);
 
-  // Realistic country, class, and player-selected estate inheritance
+  // Realistic country, class, and affinity-weighted (or selected will mode) estate inheritance
   const estateBreakdown = calculateDetailedEstateBreakdown(
     parentState,
-    chosenChild?.id,
+    chosenCandidate?.id,
     distributionMode
   );
   const inheritedWealth = estateBreakdown.chosenChildShare?.amount ?? 0;
@@ -825,7 +829,7 @@ export function createHeirLife(
   const ancestors: AncestorRecord[] = [...(parentState.ancestors ?? []), parentRecord];
   const nextGen = (parentState.generation ?? 1) + 1;
   const lineageId = parentState.lineageId || `lin-${parentState.id}`;
-  const eraBucket = resolveEraBucket(heirBirthYear);
+  const eraBucket = resolveEraBucket(takeoverYear);
 
   const heirLife = createNewLife(parentState.mode, {
     countryId: parentState.country.id,
@@ -849,12 +853,227 @@ export function createHeirLife(
     parentEducation: parentState.education,
   });
 
-  if (chosenChild?.id) {
-    heirLife.id = chosenChild.id;
+  if (chosenCandidate?.id) {
+    heirLife.id = chosenCandidate.id;
   }
   heirLife.parentId = parentState.id;
   heirLife.dynastyName = parentState.dynastyName;
   heirLife.totem = parentState.totem;
+
+  // ============================================================================
+  // FAST-FORWARD HEIR STATE TO THEIR REAL CURRENT AGE (NO AGE-0 REINCARNATION!)
+  // ============================================================================
+  heirLife.age = heirAge;
+  heirLife.year = takeoverYear;
+  heirLife.birthYear = heirBirthYear;
+
+  // Realistic education, schooling, occupation, skills & income for heirAge
+  const eraNominalPpp = getEffectiveNominalPpp(heirLife.country, takeoverYear);
+  const canAttendCollege = inheritedQ >= 3 || heirLife.sm >= 58 || heirLife.country.ter >= 45;
+  let edu: EducationLevel = 'none';
+  let inSchool = false;
+  let occupation = chosenCandidate?.occupation || '自由职业';
+  let yearlyFocus: LifeState['yearlyFocus'] = 'work';
+
+  if (heirAge < 6) {
+    edu = 'none';
+    inSchool = false;
+    occupation = '幼童';
+    yearlyFocus = 'play';
+  } else if (heirAge < 12) {
+    edu = 'primary';
+    inSchool = true;
+    occupation = '小学生';
+    yearlyFocus = 'study';
+  } else if (heirAge < 15) {
+    edu = 'secondary';
+    inSchool = true;
+    occupation = '初中生';
+    yearlyFocus = 'study';
+  } else if (heirAge < 18) {
+    edu = 'highschool';
+    inSchool = true;
+    occupation = '高中生';
+    yearlyFocus = 'study';
+  } else if (heirAge < 22 && canAttendCollege) {
+    edu = 'university';
+    inSchool = true;
+    occupation = '大学生';
+    yearlyFocus = 'study';
+  } else {
+    edu = canAttendCollege ? 'university' : 'highschool';
+    inSchool = false;
+    occupation = chosenCandidate?.occupation || (edu === 'university' ? '企业职员' : '技术从业者');
+    yearlyFocus = 'work';
+  }
+
+  heirLife.education = edu;
+  heirLife.inSchool = inSchool;
+  heirLife.occupation = occupation;
+  heirLife.yearlyFocus = yearlyFocus;
+
+  // Realistic health/knowledge/skills for heirAge
+  const ageSkillBoost = Math.min(48, Math.round(heirAge * 1.4));
+  heirLife.sm = clamp(
+    heirLife.sm + (edu === 'university' ? 18 : edu === 'highschool' ? 10 : Math.min(10, heirAge)),
+    20,
+    98
+  );
+  heirLife.hl = clamp(
+    heirAge > 45 ? Math.round(92 - (heirAge - 45) * 0.7) : Math.round(86 + (Math.random() * 8 - 4)),
+    40,
+    98
+  );
+  heirLife.career = {
+    ...heirLife.career,
+    title: occupation,
+    level: (inSchool ? 1 : clamp(1 + Math.floor(Math.max(0, heirAge - 20) / 5), 1, 5)) as 1 | 2 | 3 | 4 | 5,
+    skills: {
+      language: clamp(heirLife.career.skills.language + ageSkillBoost, 10, 95),
+      craft: clamp(heirLife.career.skills.craft + Math.round(ageSkillBoost * 0.85), 10, 95),
+      digital: clamp(
+        heirLife.career.skills.digital + (takeoverYear >= 1995 ? Math.round(ageSkillBoost * 0.9) : 8),
+        5,
+        95
+      ),
+      network: clamp(heirLife.career.skills.network + Math.round(ageSkillBoost * 0.75) + (inheritedQ >= 4 ? 10 : 0), 10, 95),
+    },
+  };
+
+  if (!inSchool && heirAge >= 18) {
+    const qMult = 0.55 + inheritedQ * 0.28 + (edu === 'university' ? 0.25 : 0);
+    heirLife.income = Math.max(400, Math.round(eraNominalPpp * qMult));
+  } else {
+    heirLife.income = 0;
+  }
+
+  // Mark deceased parent accurately (NEVER resurrect the parent who just died!)
+  const parentDiedRole = parentState.sex === 'M' ? 'father' : 'mother';
+  if (parentDiedRole === 'father') {
+    heirLife.family.father = {
+      ...heirLife.family.father,
+      name: parentState.name,
+      alive: false,
+      age: parentState.age,
+      occupation: parentState.occupation,
+    };
+    const motherAge = clamp(heirLife.family.mother.age + heirAge, heirAge + 18, 95);
+    heirLife.family.mother = {
+      ...heirLife.family.mother,
+      age: motherAge,
+      alive: motherAge < 84 && Boolean(parentState.family.married || parentState.activities?.partner),
+    };
+  } else {
+    heirLife.family.mother = {
+      ...heirLife.family.mother,
+      name: parentState.name,
+      alive: false,
+      age: parentState.age,
+      occupation: parentState.occupation,
+    };
+    const fatherAge = clamp(heirLife.family.father.age + heirAge, heirAge + 18, 95);
+    heirLife.family.father = {
+      ...heirLife.family.father,
+      age: fatherAge,
+      alive: fatherAge < 82 && Boolean(parentState.family.married || parentState.activities?.partner),
+    };
+  }
+
+  // Update relations: deceased parent, aged surviving parent, and surviving siblings from parentState!
+  const updatedRelations: PersonRelation[] = heirLife.relations.map((rel) => {
+    if (rel.role === parentDiedRole) {
+      return {
+        ...rel,
+        name: parentState.name,
+        age: parentState.age,
+        alive: false,
+        affinity: chosenCandidate?.affinity ?? 80,
+      };
+    }
+    if (rel.role === 'father' || rel.role === 'mother') {
+      const targetParent = rel.role === 'father' ? heirLife.family.father : heirLife.family.mother;
+      return {
+        ...rel,
+        age: targetParent.age,
+        alive: targetParent.alive,
+      };
+    }
+    const aged = clamp(rel.age + heirAge, 1, 95);
+    return {
+      ...rel,
+      age: aged,
+      alive: rel.alive && aged < 86,
+    };
+  });
+
+  // Carry over other living siblings/candidates so the family tree feels continuous!
+  for (const other of allCandidates) {
+    if (other.id === chosenCandidate?.id) continue;
+    if (!updatedRelations.some((r) => r.id === other.id)) {
+      updatedRelations.push({
+        id: other.id,
+        name: other.name,
+        role: 'sibling',
+        sex: other.sex,
+        age: other.age,
+        birthYear: other.birthYear,
+        alive: true,
+        affinity: clamp(Math.round(((chosenCandidate?.affinity ?? 75) + other.affinity) / 2), 45, 92),
+        occupation: other.occupation,
+      });
+    }
+  }
+  heirLife.relations = updatedRelations;
+
+  // Age up same-birth-year peers so they are the same age as the heir (NOT age 0!)
+  heirLife.peers = heirLife.peers.map((p) => {
+    const survived = heirAge < p.targetLE;
+    return {
+      ...p,
+      age: survived ? heirAge : Math.max(1, Math.round(p.targetLE)),
+      alive: survived,
+      deathAge: survived ? undefined : Math.max(1, Math.round(p.targetLE)),
+      education: heirAge >= 22 ? 'highschool' : heirAge >= 15 ? 'secondary' : heirAge >= 6 ? 'primary' : 'none',
+      occupation: heirAge >= 20 ? '同代从业者' : heirAge >= 6 ? '求学中' : '幼童',
+    };
+  });
+
+  // Backfill yearSnapshots for 0..heirAge so the 10x10 LifeMapGrid accurately shows prior years!
+  const backfilledSnapshots: YearSnapshot[] = [];
+  for (let a = 0; a <= heirAge; a++) {
+    backfilledSnapshots.push({
+      age: a,
+      year: heirBirthYear + a,
+      h: clamp(Math.round(heirLife.h + Math.sin(a * 0.7) * 6), 35, 92),
+      hl: clamp(Math.round(92 - Math.max(0, a - 25) * 0.4), 45, 96),
+      sm: clamp(Math.round(25 + (a / Math.max(1, heirAge)) * (heirLife.sm - 25)), 15, 98),
+      so: clamp(heirLife.so, 30, 95),
+      money: a === heirAge ? heirLife.money : 0,
+      income: a === heirAge ? heirLife.income : 0,
+      milestone: a === heirAge ? `第 ${nextGen} 代接棒执掌家业` : undefined,
+    });
+  }
+  heirLife.yearSnapshots = backfilledSnapshots;
+
+  // Replace age-0 newborn log with a crisp succession chronicle at heirAge / takeoverYear!
+  const modeLabel =
+    distributionMode === 'affinity'
+      ? '按亲近值分配'
+      : distributionMode === 'sole_heir'
+        ? '遗嘱独承'
+        : '法定均分';
+  heirLife.logs = [
+    {
+      id: uid('log-succession'),
+      age: heirAge,
+      year: takeoverYear,
+      kind: 'milestone',
+      title: `第 ${nextGen} 代接棒 · ${heirAge}岁执掌家业`,
+      text: `${takeoverYear}年，先辈 ${parentState.name}（享年 ${parentState.age} 岁）离世。年满 ${heirAge} 岁的你作为第 ${nextGen} 代嗣子正式接续家族香火，依「${modeLabel}」承继现款 $${inheritedWealth.toLocaleString('en-US')} PPP。`,
+      tag: '代际接棒',
+      mood: 'milestone',
+    },
+  ];
 
   // Full Intergenerational Legacy: Inherit family businesses, properties & childhood tutoring bonuses!
   const parentAct = parentState.activities;
@@ -868,6 +1087,10 @@ export function createHeirLife(
       inheritedFrom: parentState.name,
     }));
     heirLife.activities = createInitialActivities(inheritedBusinesses, inheritedProperties);
+    if (inheritedProperties.length > 0) {
+      heirLife.flags.ownsHome = true;
+      heirLife.family.housingLabel = inheritedProperties[0].name;
+    }
 
     // Apply childhood tutoring investment bonus to heir's starting talent & knowledge!
     const childInv = chosenChild?.id ? parentAct.childInvestments[chosenChild.id] : undefined;
@@ -876,11 +1099,11 @@ export function createHeirLife(
       heirLife.sm = clamp(heirLife.sm + Math.round(childInv.talentBonus * 14), 1, 99);
       heirLife.logs.push({
         id: uid('log-tutor-legacy'),
-        age: 0,
-        year: heirLife.birthYear,
+        age: heirAge,
+        year: takeoverYear,
         kind: 'milestone',
         title: '名门家学与特长传承',
-        text: `先辈生前为你重金投入 $${childInv.totalInvested.toLocaleString()} PPP 培养特长，你的初始学识与天赋显著领先同龄人！`,
+        text: `先辈生前为你投入 $${childInv.totalInvested.toLocaleString()} PPP 培养特长，你的学识与天赋显著领先同龄人！`,
         tag: '代际培育',
         mood: 'milestone',
       });
@@ -889,11 +1112,11 @@ export function createHeirLife(
     if (inheritedBusinesses.length > 0 || inheritedProperties.length > 0) {
       heirLife.logs.push({
         id: uid('log-asset-legacy'),
-        age: 0,
-        year: heirLife.birthYear,
+        age: heirAge,
+        year: takeoverYear,
         kind: 'milestone',
         title: '传家产业与不动产接棒',
-        text: `你直接继承了先辈留下的 ${inheritedBusinesses.length} 家家族企业与 ${inheritedProperties.length} 处传世房产，将在成年后继续执掌家业！`,
+        text: `你直接接掌先辈留下的 ${inheritedBusinesses.length} 家家族企业与 ${inheritedProperties.length} 处传世房产，可立即继续经营扩张！`,
         tag: '家族产业',
         mood: 'milestone',
       });

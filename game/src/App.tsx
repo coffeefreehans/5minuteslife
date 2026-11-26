@@ -326,7 +326,7 @@ export const App: React.FC = () => {
   );
 
   const handleStartHeirLife = useCallback(
-    (childRelationId?: string, distributionMode: 'equal' | 'sole_heir' = 'equal') => {
+    (childRelationId?: string, distributionMode: 'affinity' | 'equal' | 'sole_heir' = 'affinity') => {
       if (!life) return;
       soundscape.unlock();
       const updatedDynasty = recordLifeEndInDynasty(life, childRelationId);
