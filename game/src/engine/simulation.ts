@@ -154,6 +154,7 @@ function cloneState(state: LifeState): LifeState {
               { ...v, programs: [...v.programs] },
             ])
           ),
+          yearlyCounters: { ...(state.activities.yearlyCounters ?? {}) },
           publishedMatchIds: [...(state.activities.publishedMatchIds ?? [])],
         }
       : undefined,

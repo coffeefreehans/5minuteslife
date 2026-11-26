@@ -58,6 +58,7 @@ export interface OwnedProperty {
   purchaseYear: number;
   purchasePrice: number;
   currentValue: number;
+  mortgageRemaining?: number;
   isRented: boolean;
   annualRent: number;
   annualMaintenance: number;
@@ -214,6 +215,7 @@ export interface LifeActivitiesState {
   childInvestments: Record<string, ChildInvestmentRecord>;
   workPerformance: number; // 0-100 job performance score
   raisedSalaryThisYear?: boolean;
+  yearlyCounters?: Record<string, number>; // Per-year action counters (reset each year)
   publishedMatchIds?: string[];
   jointVentureIncome?: number;
 }

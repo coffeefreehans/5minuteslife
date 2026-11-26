@@ -24,6 +24,9 @@ import { getEffectiveNominalPpp, getMacroEconomyForYear } from './era';
 import { evaluateGrain } from './grain';
 import { clamp, uid } from './math';
 
+export type MoneyFormatter = (usdPpp: number) => string;
+const defaultFmt: MoneyFormatter = (n) => `$${Math.round(n).toLocaleString()}`;
+
 /** Era- and inflation-adjusted nominal PPP for the player's current year */
 export function getEraNominalPpp(state: LifeState): number {
   return getEffectiveNominalPpp(state.country, state.year);
@@ -33,6 +36,70 @@ export function getEraNominalPpp(state: LifeState): number {
 function scaleMinUsd(state: LifeState, base2024Min: number): number {
   const macro = getMacroEconomyForYear(state.country, state.year);
   return Math.max(10, Math.round(base2024Min * Math.pow(macro.cpiIndex, 0.65)));
+}
+
+export function getChildProgramCost(
+  state: LifeState,
+  programId: (typeof CHILD_PROGRAMS)[number]['id']
+): number {
+  const prog = CHILD_PROGRAMS.find((p) => p.id === programId);
+  if (!prog) return 0;
+  return Math.max(scaleMinUsd(state, prog.minCost), Math.round(getEraNominalPpp(state) * prog.costMult));
+}
+
+export function getBusinessHireFee(state: LifeState): number {
+  return Math.max(scaleMinUsd(state, 800), Math.round(getEraNominalPpp(state) * 0.12));
+}
+
+export function getLeisureCost(
+  state: LifeState,
+  action: 'gym' | 'checkup' | 'therapy' | 'vacation' | 'cosmetic'
+): number {
+  const ppp = getEraNominalPpp(state);
+  switch (action) {
+    case 'gym':
+      return Math.max(scaleMinUsd(state, 150), Math.round(ppp * 0.025));
+    case 'checkup':
+      return Math.max(scaleMinUsd(state, 300), Math.round(ppp * 0.06));
+    case 'therapy':
+      return Math.max(scaleMinUsd(state, 250), Math.round(ppp * 0.04));
+    case 'vacation':
+      return Math.max(scaleMinUsd(state, 1200), Math.round(ppp * 0.18));
+    case 'cosmetic':
+      return Math.max(scaleMinUsd(state, 1800), Math.round(ppp * 0.25));
+  }
+}
+
+export function getPartnerActionCost(
+  state: LifeState,
+  action: 'date' | 'gift' | 'trip' | 'propose' | 'wedding_simple' | 'wedding_grand' | 'adopt'
+): number {
+  const ppp = getEraNominalPpp(state);
+  switch (action) {
+    case 'date':
+      return Math.max(scaleMinUsd(state, 120), Math.round(ppp * 0.02));
+    case 'gift':
+      return Math.max(scaleMinUsd(state, 400), Math.round(ppp * 0.07));
+    case 'trip':
+      return Math.max(scaleMinUsd(state, 1200), Math.round(ppp * 0.16));
+    case 'propose':
+      return Math.max(scaleMinUsd(state, 800), Math.round(ppp * 0.15));
+    case 'wedding_simple':
+      return Math.max(scaleMinUsd(state, 800), Math.round(ppp * 0.12));
+    case 'wedding_grand':
+      return Math.max(scaleMinUsd(state, 6000), Math.round(ppp * 0.9));
+    case 'adopt':
+      return Math.max(scaleMinUsd(state, 1500), Math.round(ppp * 0.25));
+  }
+}
+
+function getYearlyCount(act: LifeActivitiesState, key: string): number {
+  return act.yearlyCounters?.[key] ?? 0;
+}
+
+function incYearlyCount(act: LifeActivitiesState, key: string): void {
+  if (!act.yearlyCounters) act.yearlyCounters = {};
+  act.yearlyCounters[key] = (act.yearlyCounters[key] ?? 0) + 1;
 }
 
 export interface ActivityActionResult {
@@ -301,6 +368,7 @@ export function createInitialActivities(
     childInvestments: {},
     workPerformance: 55,
     raisedSalaryThisYear: false,
+    yearlyCounters: {},
     publishedMatchIds: [],
     jointVentureIncome: 0,
   };
@@ -374,6 +442,7 @@ function shallowCloneWithActivities(state: LifeState): LifeState {
       childInvestments: Object.fromEntries(
         Object.entries(act.childInvestments).map(([k, v]) => [k, { ...v, programs: [...v.programs] }])
       ),
+      yearlyCounters: { ...(act.yearlyCounters ?? {}) },
       publishedMatchIds: [...(act.publishedMatchIds ?? [])],
     },
   };
@@ -557,6 +626,7 @@ export function settleActivitiesAnnualTick(
   vit.stress = clamp(vit.stress - 14 + workloadStress, 0, 100);
   vit.actionsThisYear = 0;
   act.raisedSalaryThisYear = false;
+  act.yearlyCounters = {};
 
   if (vit.stress >= 85 || state.hl <= 15 || state.h <= 15) {
     if (vit.stress >= 85) {
@@ -769,7 +839,11 @@ export function generateJobListings(state: LifeState): JobListing[] {
   });
 }
 
-export function applyForJob(state: LifeState, listing: JobListing): ActivityActionResult {
+export function applyForJob(
+  state: LifeState,
+  listing: JobListing,
+  fmt: MoneyFormatter = defaultFmt
+): ActivityActionResult {
   const next = shallowCloneWithActivities(state);
   const act = next.activities!;
   if (next.age < 16) {
@@ -778,8 +852,14 @@ export function applyForJob(state: LifeState, listing: JobListing): ActivityActi
   if (act.vitality.jailYearsLeft > 0) {
     return { state, ok: false, message: '你目前正在服刑，无法前往面试。', mood: 'hardship' };
   }
+  const lockout = checkBurnoutLockout(next);
+  if (lockout) return { state, ok: false, message: lockout, mood: 'hardship' };
 
   const warn = applyFatigueAndStress(next, 12, 8);
+  if (!next.alive) {
+    return { state: next, ok: false, message: warn || '过劳猝死', mood: 'hardship' };
+  }
+
   const passScore =
     next.sm * 0.6 +
     act.vitality.appearance * 0.2 +
@@ -788,6 +868,7 @@ export function applyForJob(state: LifeState, listing: JobListing): ActivityActi
     Math.random() * 20;
 
   if (passScore >= listing.minSm + 12) {
+    next.inSchool = false;
     next.occupation = listing.title;
     next.income = listing.annualSalary;
     next.peakIncome = Math.max(next.peakIncome, listing.annualSalary);
@@ -795,21 +876,24 @@ export function applyForJob(state: LifeState, listing: JobListing): ActivityActi
     next.career.title = listing.title;
     next.career.level = listing.level;
     next.career.yearsInRole = 0;
+    next.career.unemployedYears = 0;
+    next.career.aiDisrupted = false;
     next.jobChanges += 1;
     act.workPerformance = 60;
-    const msg = `面试成功！你成功入职「${listing.companyName}」担任${listing.title}，年薪 $${listing.annualSalary.toLocaleString()} PPP。${warn ? ` ${warn}` : ''}`;
+    const msg = `面试成功！你入职「${listing.companyName}」担任${listing.title}，年薪 ${fmt(listing.annualSalary)}。${warn ? ` ${warn}` : ''}`;
     pushActivityLog(next, `入职 ${listing.title}`, msg, 'joy', '职场跃迁');
     return { state: next, ok: true, message: msg, mood: 'joy' };
   }
 
-  const msg = `很遗憾，「${listing.companyName}」的面试官认为你的资历或背景暂不符合「${listing.title}」要求。${act.vitality.criminalRecord > 0 ? '（案底记录影响了背调）' : ''}${warn ? ` ${warn}` : ''}`;
+  const msg = `很遗憾，「${listing.companyName}」的面试官认为你的资历暂不符合「${listing.title}」要求。${act.vitality.criminalRecord > 0 ? '（案底记录影响了背调）' : ''}${warn ? ` ${warn}` : ''}`;
   pushActivityLog(next, '求职面试未通过', msg, 'hardship', '求职面试');
   return { state: next, ok: false, message: msg, mood: 'hardship' };
 }
 
 export function performWorkAction(
   state: LifeState,
-  action: 'overtime' | 'slack' | 'raise' | 'side_hustle'
+  action: 'overtime' | 'slack' | 'raise' | 'side_hustle',
+  fmt: MoneyFormatter = defaultFmt
 ): ActivityActionResult {
   const next = shallowCloneWithActivities(state);
   const act = next.activities!;
@@ -820,7 +904,16 @@ export function performWorkAction(
     return { state, ok: false, message: '年纪尚小，先好好享受童年和学业吧。', mood: 'neutral' };
   }
 
+  const hasActiveJob =
+    next.income > 0 &&
+    !next.inSchool &&
+    next.occupation !== '退休' &&
+    next.career.unemployedYears === 0;
+
   if (action === 'overtime') {
+    if (!hasActiveJob) {
+      return { state, ok: false, message: '你当前没有正式受雇工作，请先去下方招聘市场面试入职，或做业余副业。', mood: 'neutral' };
+    }
     const lockout = checkBurnoutLockout(next);
     if (lockout) return { state, ok: false, message: lockout, mood: 'hardship' };
 
@@ -830,38 +923,51 @@ export function performWorkAction(
     }
     const efficiency = next.hl <= 20 || next.h <= 20 ? 0.45 : 1.0;
     act.workPerformance = clamp(act.workPerformance + Math.round(14 * efficiency), 0, 100);
-    const bonus = Math.round(Math.max(scaleMinUsd(next, 400), next.income * 0.08) * efficiency);
+    const bonus = Math.round(Math.max(scaleMinUsd(next, 150), next.income * 0.08) * efficiency);
     next.money += bonus;
-    const lowStatNote = efficiency < 1 ? '（因健康/幸福过低，状态极差，效率与奖金减半！）' : '';
-    const msg = `你主动揽下核心项目连轴加班，绩效涨至 ${act.workPerformance} 分，拿到加班奖金 +$${bonus.toLocaleString()}！${lowStatNote}${warn ? ` ${warn}` : ''}`;
+    const lowStatNote = efficiency < 1 ? '（状态极差，效率与奖金减半！）' : '';
+    const msg = `你主动揽下核心项目连轴加班，绩效涨至 ${act.workPerformance} 分，拿到加班奖金 +${fmt(bonus)}！${lowStatNote}${warn ? ` ${warn}` : ''}`;
     pushActivityLog(next, '拼命加班刷业绩', msg, 'neutral', '职场打拼');
     return { state: next, ok: true, message: msg, mood: 'neutral' };
   }
 
   if (action === 'slack') {
+    if (!hasActiveJob) {
+      return { state, ok: false, message: '你当前没有在职工作，无需摸鱼。', mood: 'neutral' };
+    }
+    if (getYearlyCount(act, 'slack') >= 2) {
+      return { state, ok: false, message: '今年摸鱼次数已达上限（2次），再偷懒老板就要开除你了！', mood: 'hardship' };
+    }
+    incYearlyCount(act, 'slack');
     applyFatigueAndStress(next, -12, -14);
-    act.workPerformance = clamp(act.workPerformance - 8, 0, 100);
+    act.workPerformance = clamp(act.workPerformance - 10, 0, 100);
     next.h = clamp(next.h + 4, 0, 100);
-    const msg = `你在工位上巧妙摸鱼、提前溜号喝下午茶，压力与疲劳明显缓解！（当前绩效 ${act.workPerformance} 分）`;
+    const msg = `你在工位上巧妙摸鱼喝下午茶，压力与疲劳明显缓解！（当前绩效 ${act.workPerformance} 分）`;
     pushActivityLog(next, '职场带薪摸鱼', msg, 'joy', '职场打拼');
     return { state: next, ok: true, message: msg, mood: 'joy' };
   }
 
   if (action === 'raise') {
+    if (!hasActiveJob) {
+      return { state, ok: false, message: '你当前没有受雇工作，无法申请加薪。', mood: 'neutral' };
+    }
     if (act.raisedSalaryThisYear) {
       return { state, ok: false, message: '今年已经找老板谈过加薪了，明年再试吧。', mood: 'neutral' };
     }
     act.raisedSalaryThisYear = true;
     const warn = applyFatigueAndStress(next, 6, 10);
-    if (act.workPerformance >= 68 || Math.random() < 0.35) {
-      const pct = 0.1 + Math.random() * 0.14;
-      next.income = Math.round(Math.max(3000, next.income * (1 + pct)));
+    if (!next.alive) {
+      return { state: next, ok: false, message: warn || '过劳猝死', mood: 'hardship' };
+    }
+    if (act.workPerformance >= 68 || Math.random() < 0.3) {
+      const pct = 0.08 + Math.random() * 0.12;
+      next.income = Math.max(scaleMinUsd(next, 120), Math.round(next.income * (1 + pct)));
       next.peakIncome = Math.max(next.peakIncome, next.income);
-      const msg = `老板高度认可你的贡献，爽快批准加薪 ${Math.round(pct * 100)}%，新年薪 $${next.income.toLocaleString()} PPP！${warn ? ` ${warn}` : ''}`;
+      const msg = `老板认可你的贡献，批准加薪 ${Math.round(pct * 100)}%，新年薪 ${fmt(next.income)}！${warn ? ` ${warn}` : ''}`;
       pushActivityLog(next, '申请加薪成功', msg, 'joy', '升职加薪');
       return { state: next, ok: true, message: msg, mood: 'joy' };
     }
-    const msg = `老板画了个大饼婉拒了你的加薪请求（建议先加班将绩效刷到 70 分以上再谈）。${warn ? ` ${warn}` : ''}`;
+    const msg = `老板画了个大饼婉拒了你的加薪请求（建议先加班将绩效刷到 68 分以上再谈）。${warn ? ` ${warn}` : ''}`;
     return { state: next, ok: false, message: msg, mood: 'hardship' };
   }
 
@@ -875,13 +981,13 @@ export function performWorkAction(
   }
   const efficiency = next.hl <= 20 || next.h <= 20 ? 0.45 : 1.0;
   const hustleIncome = Math.round(
-    Math.max(scaleMinUsd(next, 500), getEraNominalPpp(next) * (0.1 + Math.random() * 0.14)) * efficiency
+    Math.max(scaleMinUsd(next, 200), getEraNominalPpp(next) * (0.09 + Math.random() * 0.11)) * efficiency
   );
   next.money += hustleIncome;
   const hustles = ['下班跑网约车/外卖', '夜市摆摊卖手作', '做短视频自媒体接商单', '周末做线上家教'];
   const picked = hustles[Math.floor(Math.random() * hustles.length)];
   const lowStatNote = efficiency < 1 ? '（状态极差导致收入减半！）' : '';
-  const msg = `你利用业余时间「${picked}」，赚得外快 +$${hustleIncome.toLocaleString()}！${lowStatNote}${warn ? ` ${warn}` : ''}`;
+  const msg = `你利用业余时间「${picked}」，赚得外快 +${fmt(hustleIncome)}！${lowStatNote}${warn ? ` ${warn}` : ''}`;
   pushActivityLog(next, `副业搞钱 · ${picked}`, msg, 'joy', '副业兼职');
   return { state: next, ok: true, message: msg, mood: 'joy' };
 }
@@ -895,7 +1001,8 @@ export function startBusiness(
   state: LifeState,
   industry: BusinessIndustry,
   customName?: string,
-  useBankLoan = false
+  useBankLoan = false,
+  fmt: MoneyFormatter = defaultFmt
 ): ActivityActionResult {
   const next = shallowCloneWithActivities(state);
   const act = next.activities!;
@@ -905,6 +1012,9 @@ export function startBusiness(
   if (act.vitality.jailYearsLeft > 0) {
     return { state, ok: false, message: '服刑期间无法注册公司。', mood: 'hardship' };
   }
+  if (act.businesses.length >= 5) {
+    return { state, ok: false, message: '精力有限，名下最多同时直管 5 家企业。', mood: 'neutral' };
+  }
   const lockout = checkBurnoutLockout(next);
   if (lockout) return { state, ok: false, message: lockout, mood: 'hardship' };
 
@@ -913,7 +1023,7 @@ export function startBusiness(
     return {
       state,
       ok: false,
-      message: `启动资金不足（需要 $${cost.toLocaleString()} PPP），可勾选「商业贷款创业」筹资。`,
+      message: `启动资金不足（需要 ${fmt(cost)}），可勾选「25% 商业贷款创业」筹资。`,
       mood: 'hardship',
     };
   }
@@ -924,7 +1034,7 @@ export function startBusiness(
       return {
         state,
         ok: false,
-        message: `银行要求至少自筹 25% 启动金（$${downPayment.toLocaleString()} PPP）。`,
+        message: `银行要求至少自筹 25% 启动金（${fmt(downPayment)}）。`,
         mood: 'hardship',
       };
     }
@@ -939,6 +1049,7 @@ export function startBusiness(
     (customName || '').trim() ||
     tpl.defaultNames[Math.floor(Math.random() * tpl.defaultNames.length)];
 
+  // Initial valuation is 85% of setup cost (reflecting real setup/renovation sunk friction — zero flip exploit!)
   const newBiz: PlayerBusiness = {
     id: uid('biz'),
     name,
@@ -948,18 +1059,23 @@ export function startBusiness(
     level: 1,
     employees: 2,
     strategy: 'balanced',
-    valuation: Math.round(cost * 1.15),
+    valuation: Math.round(cost * 0.85),
     annualRevenue: 0,
     annualProfit: 0,
     reputation: 50,
   };
 
   act.businesses.push(newBiz);
-  next.occupation = `${name} 创始人`;
+  if (next.income <= 0 || next.inSchool) {
+    next.occupation = `${name} 创始人`;
+  }
   next.so = clamp(next.so + 6, 0, 100);
   const warn = applyFatigueAndStress(next, 22, 18);
+  if (!next.alive) {
+    return { state: next, ok: false, message: warn || '过劳猝死', mood: 'hardship' };
+  }
 
-  const msg = `🎉 恭喜开业！你创办了「${name}」（${tpl.label}），初期投入 $${cost.toLocaleString()} PPP${useBankLoan ? '（含商业贷款）' : ''}，正式踏上老板之路！${warn ? ` ${warn}` : ''}`;
+  const msg = `🎉 恭喜开业！你创办了「${name}」（${tpl.label}），初期投入 ${fmt(cost)}${useBankLoan ? '（含75%商业贷款）' : ''}，正式踏上创业之路！${warn ? ` ${warn}` : ''}`;
   pushActivityLog(next, `自主创业 · ${name} 开业`, msg, 'milestone', '商业版图');
   return { state: next, ok: true, message: msg, mood: 'milestone' };
 }
@@ -967,7 +1083,8 @@ export function startBusiness(
 export function manageBusiness(
   state: LifeState,
   bizId: string,
-  action: 'hire' | 'fire' | 'upgrade' | 'sell' | BusinessStrategy
+  action: 'hire' | 'fire' | 'upgrade' | 'sell' | BusinessStrategy,
+  fmt: MoneyFormatter = defaultFmt
 ): ActivityActionResult {
   const next = shallowCloneWithActivities(state);
   const act = next.activities!;
@@ -991,18 +1108,23 @@ export function manageBusiness(
   }
 
   if (action === 'hire') {
-    const hireFee = Math.round(Math.max(800, (next.country.ppp || 12000) * 0.12));
+    const maxStaff = biz.level * 8;
+    if (biz.employees >= maxStaff) {
+      return { state, ok: false, message: `Lv.${biz.level} 企业编制已满（上限 ${maxStaff} 人），请先扩建升级。`, mood: 'neutral' };
+    }
+    const hireFee = getBusinessHireFee(next);
     if (next.money < hireFee) {
-      return { state, ok: false, message: `现金不足支付招聘与培训费（$${hireFee.toLocaleString()} PPP）。`, mood: 'hardship' };
+      return { state, ok: false, message: `现金不足支付招聘与培训费（${fmt(hireFee)}）。`, mood: 'hardship' };
     }
     next.money -= hireFee;
-    biz.employees += 2;
-    biz.valuation = Math.round(biz.valuation * 1.08);
-    applyFatigueAndStress(next, 8, 6);
+    biz.employees = Math.min(maxStaff, biz.employees + 2);
+    // Realistic modest asset bump (never exceeds hire cost — zero valuation exploit!)
+    biz.valuation += Math.round(hireFee * 0.4);
+    applyFatigueAndStress(next, 6, 4);
     return {
       state: next,
       ok: true,
-      message: `「${biz.name}」成功扩招 2 名骨干员工，团队增至 ${biz.employees} 人！`,
+      message: `「${biz.name}」花费 ${fmt(hireFee)} 扩招骨干员工，团队增至 ${biz.employees}/${maxStaff} 人！`,
       mood: 'joy',
     };
   }
@@ -1023,33 +1145,35 @@ export function manageBusiness(
 
   if (action === 'upgrade') {
     if (biz.level >= 5) {
-      return { state, ok: false, message: '该企业已是行业独角兽/领军级（Lv.5）！', mood: 'milestone' };
+      return { state, ok: false, message: '该企业已是行业领军级（Lv.5）！', mood: 'milestone' };
     }
-    const upgradeCost = Math.round(biz.valuation * 0.45);
+    const upgradeCost = Math.round(biz.valuation * 0.55);
     if (next.money < upgradeCost) {
       return {
         state,
         ok: false,
-        message: `扩建升级需要资金 $${upgradeCost.toLocaleString()} PPP，当前现金不足。`,
+        message: `扩建升级需要资金 ${fmt(upgradeCost)}，当前现金不足。`,
         mood: 'hardship',
       };
     }
     next.money -= upgradeCost;
     biz.level = (biz.level + 1) as 1 | 2 | 3 | 4 | 5;
-    biz.valuation = Math.round(biz.valuation * 1.65);
-    biz.reputation = clamp(biz.reputation + 10, 10, 100);
-    next.so = clamp(next.so + 5, 0, 100);
+    // Valuation grows by capital invested * 1.1 (must earn real operating profit over years to multiply!)
+    biz.valuation = Math.round(biz.valuation + upgradeCost * 1.05);
+    biz.reputation = clamp(biz.reputation + 8, 10, 100);
+    next.so = clamp(next.so + 4, 0, 100);
     applyFatigueAndStress(next, 14, 10);
-    const msg = `🚀 「${biz.name}」完成品牌扩建升级至 Lv.${biz.level}，最新估值跃升至 $${biz.valuation.toLocaleString()} PPP！`;
+    const msg = `🚀 「${biz.name}」投入 ${fmt(upgradeCost)} 扩建升级至 Lv.${biz.level}，最新估值 ${fmt(biz.valuation)}！`;
     pushActivityLog(next, `企业扩张 · ${biz.name} Lv.${biz.level}`, msg, 'milestone', '商业版图');
     return { state: next, ok: true, message: msg, mood: 'milestone' };
   }
 
-  // sell
-  const salePrice = Math.round(biz.valuation * 0.92);
+  // sell (founding-year quick liquidation incurs heavier discount to prevent flip exploits)
+  const saleFactor = biz.foundedYear === next.year ? 0.78 : 0.9;
+  const salePrice = Math.round(biz.valuation * saleFactor);
   next.money += salePrice;
   act.businesses.splice(idx, 1);
-  const msg = `💰 你将「${biz.name}」成功套现出售，落袋资金 +$${salePrice.toLocaleString()} PPP！`;
+  const msg = `💰 你将「${biz.name}」套现出售，落袋资金 +${fmt(salePrice)}！`;
   pushActivityLog(next, `企业套现出售 · ${biz.name}`, msg, 'milestone', '商业版图');
   return { state: next, ok: true, message: msg, mood: 'milestone' };
 }
@@ -1118,11 +1242,17 @@ export function pursueCandidate(
   if (next.age < 16) {
     return { state, ok: false, message: '年满 16 岁后再开启正式恋情吧。', mood: 'neutral' };
   }
+  if (act.vitality.jailYearsLeft > 0) {
+    return { state, ok: false, message: '服刑期间暂无法外出相亲表白。', mood: 'hardship' };
+  }
   if (act.partner) {
     return { state, ok: false, message: `你当前已有伴侣 ${act.partner.name}，请先处理当前感情。`, mood: 'hardship' };
   }
 
   const warn = applyFatigueAndStress(next, 8, 5);
+  if (!next.alive) {
+    return { state: next, ok: false, message: warn || '过劳猝死', mood: 'hardship' };
+  }
   const myAttraction =
     act.vitality.appearance * 0.45 +
     next.so * 0.3 +
@@ -1174,7 +1304,8 @@ export function interactWithPartner(
     | 'wedding_grand'
     | 'conceive'
     | 'adopt'
-    | 'breakup'
+    | 'breakup',
+  fmt: MoneyFormatter = defaultFmt
 ): ActivityActionResult {
   const next = shallowCloneWithActivities(state);
   const act = next.activities!;
@@ -1182,48 +1313,75 @@ export function interactWithPartner(
   if (!partner) {
     return { state, ok: false, message: '你目前单身，先去相亲市场邂逅有缘人吧。', mood: 'neutral' };
   }
+  if (act.vitality.jailYearsLeft > 0) {
+    return { state, ok: false, message: '服刑期间无法进行伴侣外出或婚育互动。', mood: 'hardship' };
+  }
+
+  const syncSpouseRel = () => {
+    const sp = next.relations.find((r) => r.role === 'spouse' && r.alive);
+    if (sp) sp.affinity = partner.affection;
+  };
+
   const ppp = getEraNominalPpp(next);
 
   if (action === 'date') {
-    const cost = Math.round(Math.max(120, ppp * 0.02));
+    if (getYearlyCount(act, 'date') >= 3) {
+      return { state, ok: false, message: '今年已经约会多次了，留点空间明年继续升温吧。', mood: 'neutral' };
+    }
+    const cost = getPartnerActionCost(next, 'date');
+    if (next.money < cost) {
+      return { state, ok: false, message: `约会开销需 ${fmt(cost)}，当前现金不足。`, mood: 'hardship' };
+    }
+    incYearlyCount(act, 'date');
     next.money -= cost;
     partner.affection = clamp(partner.affection + 10, 0, 100);
+    syncSpouseRel();
     next.h = clamp(next.h + 5, 0, 100);
     applyFatigueAndStress(next, 4, -8);
     return {
       state: next,
       ok: true,
-      message: `你们一起共进烛光晚餐并看了电影（花费 $${cost.toLocaleString()}），亲密度升至 ${partner.affection}，压力也舒缓了不少！`,
+      message: `你们一起共进烛光晚餐并看了电影（花费 ${fmt(cost)}），亲密度升至 ${partner.affection}，压力舒缓！`,
       mood: 'joy',
     };
   }
 
   if (action === 'gift') {
-    const cost = Math.round(Math.max(400, ppp * 0.07));
-    if (next.money < cost) {
-      return { state, ok: false, message: `现金不足购买精致礼物（需 $${cost.toLocaleString()} PPP）。`, mood: 'hardship' };
+    if (getYearlyCount(act, 'gift') >= 2) {
+      return { state, ok: false, message: '今年已经送过两次贵重礼物啦，频繁送礼边际效应递减。', mood: 'neutral' };
     }
+    const cost = getPartnerActionCost(next, 'gift');
+    if (next.money < cost) {
+      return { state, ok: false, message: `现金不足购买精致礼物（需 ${fmt(cost)}）。`, mood: 'hardship' };
+    }
+    incYearlyCount(act, 'gift');
     next.money -= cost;
     partner.affection = clamp(partner.affection + 16, 0, 100);
+    syncSpouseRel();
     next.h = clamp(next.h + 4, 0, 100);
     return {
       state: next,
       ok: true,
-      message: `🎁 你赠送了精心挑选的礼物（$${cost.toLocaleString()}），${partner.name} 欣喜万分，好感涨至 ${partner.affection}！`,
+      message: `🎁 你赠送了精心挑选的礼物（${fmt(cost)}），${partner.name} 欣喜万分，好感涨至 ${partner.affection}！`,
       mood: 'joy',
     };
   }
 
   if (action === 'trip') {
-    const cost = Math.round(Math.max(1200, ppp * 0.16));
-    if (next.money < cost) {
-      return { state, ok: false, message: `双人浪漫旅行需 $${cost.toLocaleString()} PPP，现金不足。`, mood: 'hardship' };
+    if (getYearlyCount(act, 'trip') >= 2) {
+      return { state, ok: false, message: '今年已经安排过两次浪漫双人旅行了。', mood: 'neutral' };
     }
+    const cost = getPartnerActionCost(next, 'trip');
+    if (next.money < cost) {
+      return { state, ok: false, message: `双人浪漫旅行需 ${fmt(cost)}，现金不足。`, mood: 'hardship' };
+    }
+    incYearlyCount(act, 'trip');
     next.money -= cost;
     partner.affection = clamp(partner.affection + 22, 0, 100);
+    syncSpouseRel();
     next.h = clamp(next.h + 10, 0, 100);
     applyFatigueAndStress(next, -18, -22);
-    const msg = `✈️ 你与 ${partner.name} 开启了浪漫双人海岛之旅，感情迅速升温至 ${partner.affection}，身心压力一扫而空！`;
+    const msg = `✈️ 你与 ${partner.name} 开启了浪漫双人海岛之旅（${fmt(cost)}），感情升至 ${partner.affection}，身心压力一扫而空！`;
     pushActivityLog(next, '双人浪漫旅行', msg, 'joy', '婚恋交友');
     return { state: next, ok: true, message: msg, mood: 'joy' };
   }
@@ -1235,14 +1393,14 @@ export function interactWithPartner(
     if (partner.affection < 75) {
       return { state, ok: false, message: `当前好感度 ${partner.affection}，建议培养至 75 以上再求婚。`, mood: 'hardship' };
     }
-    const ringCost = Math.round(Math.max(800, ppp * 0.15));
+    const ringCost = getPartnerActionCost(next, 'propose');
     if (next.money < ringCost) {
-      return { state, ok: false, message: `购买求婚钻戒需要 $${ringCost.toLocaleString()} PPP。`, mood: 'hardship' };
+      return { state, ok: false, message: `购买求婚钻戒需要 ${fmt(ringCost)}。`, mood: 'hardship' };
     }
     next.money -= ringCost;
     partner.status = 'engaged';
     partner.affection = clamp(partner.affection + 12, 0, 100);
-    const msg = `💍 你单膝跪地献上钻戒，${partner.name} 热泪盈眶答应了求婚！接下来可以筹办婚礼了。`;
+    const msg = `💍 你单膝跪地献上钻戒（${fmt(ringCost)}），${partner.name} 热泪盈眶答应了求婚！接下来可以筹办婚礼了。`;
     pushActivityLog(next, `求婚成功 · ${partner.name}`, msg, 'milestone', '婚恋里程碑');
     return { state: next, ok: true, message: msg, mood: 'milestone' };
   }
@@ -1251,19 +1409,15 @@ export function interactWithPartner(
     if (partner.status === 'married') {
       return { state, ok: false, message: '你们已经结为夫妻。', mood: 'neutral' };
     }
-    const cost =
-      action === 'wedding_grand'
-        ? Math.round(Math.max(6000, ppp * 0.9))
-        : Math.round(Math.max(800, ppp * 0.12));
+    const cost = getPartnerActionCost(next, action);
     if (next.money < cost) {
-      return { state, ok: false, message: `婚礼筹备需 $${cost.toLocaleString()} PPP，现金不足。`, mood: 'hardship' };
+      return { state, ok: false, message: `婚礼筹备需 ${fmt(cost)}，现金不足。`, mood: 'hardship' };
     }
     next.money -= cost;
     partner.status = 'married';
     partner.marriedYear = next.year;
     partner.affection = clamp(partner.affection + (action === 'wedding_grand' ? 18 : 10), 0, 100);
 
-    // Sync with core LifeState family & relations
     next.family.married = true;
     next.family.spouseName = partner.name;
     next.family.spouseAge = partner.age;
@@ -1278,9 +1432,10 @@ export function interactWithPartner(
         affinity: partner.affection,
         occupation: partner.occupation,
       });
+    } else {
+      syncSpouseRel();
     }
 
-    // Clan Alliance / Pedigree Dowry Bonus
     let bonusMsg = '';
     if (partner.familyQuintile >= 4 || partner.isOnlineAlliance) {
       const dowry = Math.round(ppp * (partner.familyQuintile * 0.35));
@@ -1290,12 +1445,12 @@ export function interactWithPartner(
         next.q = Math.min(5, next.q + 1) as WealthQuintile;
       }
       bonusMsg = partner.isOnlineAlliance
-        ? ` 🌐 跨服世家联姻（${partner.onlineDynastyName}）达成！双方家族互赠贺礼 +$${dowry.toLocaleString()} PPP，宗族声望大增！`
-        : ` 门当户对喜结良缘，获双方家庭添妆礼金 +$${dowry.toLocaleString()} PPP！`;
+        ? ` 🌐 跨服世家联姻（${partner.onlineDynastyName}）达成！获双方家族贺礼 +${fmt(dowry)}，宗族声望大增！`
+        : ` 门当户对喜结良缘，获双方家庭添妆礼金 +${fmt(dowry)}！`;
     }
 
     next.h = clamp(next.h + (action === 'wedding_grand' ? 16 : 10), 0, 100);
-    const msg = `🎊 你与 ${partner.name} 举行了${action === 'wedding_grand' ? '盛大豪华婚宴' : '温馨简约婚礼'}，正式步入婚姻殿堂！${bonusMsg}`;
+    const msg = `🎊 你与 ${partner.name} 举行了${action === 'wedding_grand' ? '盛大豪华婚宴' : '温馨简约婚礼'}（${fmt(cost)}），正式步入婚姻殿堂！${bonusMsg}`;
     pushActivityLog(next, `喜结连理 · ${partner.name}`, msg, 'milestone', '婚恋里程碑');
     return { state: next, ok: true, message: msg, mood: 'milestone' };
   }
@@ -1304,13 +1459,23 @@ export function interactWithPartner(
     if (partner.status !== 'married' && action === 'conceive') {
       return { state, ok: false, message: '建议先举办婚礼成家后再备孕迎接新生命。', mood: 'neutral' };
     }
+    if (getYearlyCount(act, 'child_birth') >= 1) {
+      return { state, ok: false, message: '今年已经迎来一位新成员了，明年再考虑添丁吧。', mood: 'neutral' };
+    }
+    if (action === 'conceive') {
+      const motherAge = next.sex === 'F' ? next.age : partner.age;
+      if (motherAge > 48) {
+        return { state, ok: false, message: '女方已超过自然生育适龄（48岁），可选择「社会领养子女」。', mood: 'neutral' };
+      }
+    }
     if (action === 'adopt') {
-      const fee = Math.round(Math.max(1500, ppp * 0.25));
+      const fee = getPartnerActionCost(next, 'adopt');
       if (next.money < fee) {
-        return { state, ok: false, message: `领养手续与安家费需 $${fee.toLocaleString()} PPP。`, mood: 'hardship' };
+        return { state, ok: false, message: `领养手续与安家费需 ${fmt(fee)}。`, mood: 'hardship' };
       }
       next.money -= fee;
     }
+    incYearlyCount(act, 'child_birth');
     const childSex: Gender = Math.random() < 0.51 ? 'M' : 'F';
     const rawName = generateName(next.country, childSex);
     const cjkRe = /^[\u4e00-\u9fff]{2,3}$/;
@@ -1349,7 +1514,7 @@ export function interactWithPartner(
     act.partner = null;
     next.h = clamp(next.h - 14, 0, 100);
     applyFatigueAndStress(next, 10, 22);
-    const msg = `💔 你与 ${partner.name} 办理了离婚手续，依法分割财产 $${settlement.toLocaleString()} PPP。`;
+    const msg = `💔 你与 ${partner.name} 办理了离婚手续，依法分割财产 ${fmt(settlement)}。`;
     pushActivityLog(next, '婚姻解体', msg, 'hardship', '情感波折');
     return { state: next, ok: true, message: msg, mood: 'hardship' };
   }
@@ -1361,7 +1526,8 @@ export function interactWithPartner(
 export function investInChild(
   state: LifeState,
   childId: string,
-  programId: (typeof CHILD_PROGRAMS)[number]['id']
+  programId: (typeof CHILD_PROGRAMS)[number]['id'],
+  fmt: MoneyFormatter = defaultFmt
 ): ActivityActionResult {
   const next = shallowCloneWithActivities(state);
   const act = next.activities!;
@@ -1371,11 +1537,17 @@ export function investInChild(
   const prog = CHILD_PROGRAMS.find((p) => p.id === programId);
   if (!prog) return { state, ok: false, message: '无效的培养项目。', mood: 'neutral' };
 
-  const cost = Math.max(scaleMinUsd(next, prog.minCost), Math.round(getEraNominalPpp(next) * prog.costMult));
-  if (next.money < cost) {
-    return { state, ok: false, message: `学费不足（需 $${cost.toLocaleString()} PPP）。`, mood: 'hardship' };
+  const key = `child_${childId}_${programId}`;
+  if (getYearlyCount(act, key) >= 1) {
+    return { state, ok: false, message: `今年已经为 ${child.name} 报过「${prog.label}」了，明年再来吧。`, mood: 'neutral' };
   }
 
+  const cost = getChildProgramCost(next, programId);
+  if (next.money < cost) {
+    return { state, ok: false, message: `学费不足（需 ${fmt(cost)}）。`, mood: 'hardship' };
+  }
+
+  incYearlyCount(act, key);
   next.money -= cost;
   child.affinity = clamp(child.affinity + prog.affinityGain, 0, 100);
   const rec = act.childInvestments[childId] ?? {
@@ -1389,7 +1561,7 @@ export function investInChild(
   rec.talentBonus = clamp(rec.talentBonus + prog.talentGain, 0, 1.5);
   act.childInvestments[childId] = rec;
 
-  const msg = `🎓 你出资 $${cost.toLocaleString()} PPP 为 ${child.name} 报名了「${prog.label}」，亲近度升至 ${child.affinity}，未来接棒天赋显著增强！`;
+  const msg = `🎓 你出资 ${fmt(cost)} 为 ${child.name} 报名了「${prog.label}」，亲近度升至 ${child.affinity}，未来接棒天赋显著增强！`;
   pushActivityLog(next, `子女重金培养 · ${child.name}`, msg, 'joy', '家族培育');
   return { state: next, ok: true, message: msg, mood: 'joy' };
 }
@@ -1405,28 +1577,31 @@ export function getPropertyPrice(state: LifeState, type: PropertyType): number {
 export function buyProperty(
   state: LifeState,
   type: PropertyType,
-  withMortgage = false
+  withMortgage = false,
+  fmt: MoneyFormatter = defaultFmt
 ): ActivityActionResult {
   const next = shallowCloneWithActivities(state);
   const act = next.activities!;
   if (next.age < 18) return { state, ok: false, message: '需满 18 岁方可购置不动产。', mood: 'neutral' };
+  if (act.vitality.jailYearsLeft > 0) return { state, ok: false, message: '服刑期间无法办理房产过户。', mood: 'hardship' };
 
   const tpl = PROPERTY_CATALOG[type];
   const price = getPropertyPrice(next, type);
   const downPayment = withMortgage ? Math.round(price * 0.3) : price;
+  const loanAmount = withMortgage ? price - downPayment : 0;
 
   if (next.money < downPayment) {
     return {
       state,
       ok: false,
-      message: `${withMortgage ? '三成首付' : '全款'}需 $${downPayment.toLocaleString()} PPP，当前现金不足。`,
+      message: `${withMortgage ? '三成首付' : '全款'}需 ${fmt(downPayment)}，当前现金不足。`,
       mood: 'hardship',
     };
   }
 
   next.money -= downPayment;
-  if (withMortgage) {
-    next.debt += price - downPayment;
+  if (loanAmount > 0) {
+    next.debt += loanAmount;
   }
 
   const prop: OwnedProperty = {
@@ -1436,6 +1611,7 @@ export function buyProperty(
     purchaseYear: next.year,
     purchasePrice: price,
     currentValue: price,
+    mortgageRemaining: loanAmount > 0 ? loanAmount : undefined,
     isRented: false,
     annualRent: Math.round(price * tpl.rentYield),
     annualMaintenance: Math.round(price * tpl.maintRate),
@@ -1444,15 +1620,19 @@ export function buyProperty(
   act.properties.push(prop);
   next.family.housingLabel = prop.name;
   next.cashflow.housingMode = withMortgage ? 'mortgage' : 'owned';
-  next.h = clamp(next.h + 8, 0, 100);
-  next.so = clamp(next.so + (type === 'villa' ? 15 : 5), 0, 100);
+  next.h = clamp(next.h + (act.properties.length === 1 ? 8 : 3), 0, 100);
+  next.so = clamp(next.so + (type === 'villa' ? 12 : 4), 0, 100);
 
-  const msg = `🏠 喜提不动产！你${withMortgage ? '按揭首付' : '全款'}购入了「${prop.name}」（总价 $${price.toLocaleString()} PPP），可随时选择自住或出租收租！`;
+  const msg = `🏠 喜提不动产！你${withMortgage ? `三成首付 ${fmt(downPayment)} 按揭` : '全款'}购入了「${prop.name}」（总价 ${fmt(price)}），可随时选择自住或出租收租！`;
   pushActivityLog(next, `购置房产 · ${prop.name}`, msg, 'milestone', '资产置业');
   return { state: next, ok: true, message: msg, mood: 'milestone' };
 }
 
-export function togglePropertyRent(state: LifeState, propId: string): ActivityActionResult {
+export function togglePropertyRent(
+  state: LifeState,
+  propId: string,
+  fmt: MoneyFormatter = defaultFmt
+): ActivityActionResult {
   const next = shallowCloneWithActivities(state);
   const prop = next.activities!.properties.find((p) => p.id === propId);
   if (!prop) return { state, ok: false, message: '未找到该房产。', mood: 'neutral' };
@@ -1461,25 +1641,78 @@ export function togglePropertyRent(state: LifeState, propId: string): ActivityAc
     state: next,
     ok: true,
     message: prop.isRented
-      ? `🔑 「${prop.name}」已成功挂牌出租，预计年租金 +$${prop.annualRent.toLocaleString()} PPP。`
+      ? `🔑 「${prop.name}」已挂牌出租，预计年租金 +${fmt(prop.annualRent)}。`
       : `🏡 「${prop.name}」已收回转为自住，提升日常居住幸福感。`,
     mood: 'joy',
   };
 }
 
-export function sellProperty(state: LifeState, propId: string): ActivityActionResult {
+export function sellProperty(
+  state: LifeState,
+  propId: string,
+  fmt: MoneyFormatter = defaultFmt
+): ActivityActionResult {
   const next = shallowCloneWithActivities(state);
   const act = next.activities!;
   const idx = act.properties.findIndex((p) => p.id === propId);
   if (idx === -1) return { state, ok: false, message: '未找到该房产。', mood: 'neutral' };
   const prop = act.properties[idx];
-  const proceeds = Math.round(prop.currentValue * 0.96);
-  const gain = proceeds - prop.purchasePrice;
-  next.money += proceeds;
+  const grossProceeds = Math.round(prop.currentValue * 0.95); // 5% brokerage + deed fee
+  const mortgagePayoff = Math.min(next.debt, prop.mortgageRemaining ?? 0);
+  next.debt = Math.max(0, next.debt - mortgagePayoff);
+  const netCash = grossProceeds - mortgagePayoff;
+  next.money += netCash;
   act.properties.splice(idx, 1);
-  const msg = `💰 成功出售「${prop.name}」，到手 $${proceeds.toLocaleString()} PPP（${gain >= 0 ? `净赚 +$${gain.toLocaleString()}` : `亏损 $${Math.abs(gain).toLocaleString()}`}）！`;
+
+  if (act.properties.length === 0) {
+    next.cashflow.housingMode = 'rent';
+    next.family.housingLabel = '租住公寓';
+  } else {
+    next.family.housingLabel = act.properties[0].name;
+  }
+
+  const gain = grossProceeds - prop.purchasePrice;
+  const payoffText = mortgagePayoff > 0 ? `（已自动清偿按揭贷款 ${fmt(mortgagePayoff)}）` : '';
+  const msg = `💰 成功出售「${prop.name}」，实收净现金 ${netCash >= 0 ? '+' : ''}${fmt(netCash)}${payoffText}，账面${gain >= 0 ? `净赚 +${fmt(gain)}` : `亏损 ${fmt(Math.abs(gain))}`}！`;
   pushActivityLog(next, `出售房产 · ${prop.name}`, msg, gain >= 0 ? 'joy' : 'neutral', '资产置业');
   return { state: next, ok: true, message: msg, mood: gain >= 0 ? 'joy' : 'neutral' };
+}
+
+export function repayDebt(
+  state: LifeState,
+  amount: number,
+  fmt: MoneyFormatter = defaultFmt
+): ActivityActionResult {
+  const next = shallowCloneWithActivities(state);
+  const act = next.activities!;
+  if (next.debt <= 0) {
+    return { state, ok: false, message: '你当前无任何待偿负债，一身轻松！', mood: 'neutral' };
+  }
+  const pay = Math.min(next.debt, next.money, Math.round(amount));
+  if (pay <= 0) {
+    return { state, ok: false, message: '可用现金不足，暂无法提前还债。', mood: 'hardship' };
+  }
+  next.money -= pay;
+  next.debt = Math.max(0, next.debt - pay);
+  // Proportionally reduce property mortgages if paid off
+  let rem = pay;
+  for (const p of act.properties) {
+    if (p.mortgageRemaining && p.mortgageRemaining > 0 && rem > 0) {
+      const cut = Math.min(p.mortgageRemaining, rem);
+      p.mortgageRemaining -= cut;
+      rem -= cut;
+    }
+  }
+  if (next.debt === 0 && act.properties.length > 0) {
+    next.cashflow.housingMode = 'owned';
+  }
+  next.h = clamp(next.h + 4, 0, 100);
+  const msg =
+    next.debt === 0
+      ? `🎉 偿还 ${fmt(pay)}，所有负债已全部清零，无债一身轻！`
+      : `💳 提前还债 ${fmt(pay)}，剩余待偿负债 ${fmt(next.debt)}。`;
+  pushActivityLog(next, '偿还债务', msg, 'joy', '财务管理');
+  return { state: next, ok: true, message: msg, mood: 'joy' };
 }
 
 export function getVehiclePrice(state: LifeState, type: VehicleType): number {
@@ -1487,14 +1720,19 @@ export function getVehiclePrice(state: LifeState, type: VehicleType): number {
   return Math.max(scaleMinUsd(state, tpl.minPriceUsd), Math.round(getEraNominalPpp(state) * tpl.pppMult));
 }
 
-export function buyVehicle(state: LifeState, type: VehicleType): ActivityActionResult {
+export function buyVehicle(
+  state: LifeState,
+  type: VehicleType,
+  fmt: MoneyFormatter = defaultFmt
+): ActivityActionResult {
   const next = shallowCloneWithActivities(state);
   const act = next.activities!;
   if (next.age < 16) return { state, ok: false, message: '未满 16 岁暂无法购车。', mood: 'neutral' };
+  if (act.vitality.jailYearsLeft > 0) return { state, ok: false, message: '服刑期间无法提车。', mood: 'hardship' };
   const tpl = VEHICLE_CATALOG[type];
   const price = getVehiclePrice(next, type);
   if (next.money < price) {
-    return { state, ok: false, message: `购车款需 $${price.toLocaleString()} PPP，现金不足。`, mood: 'hardship' };
+    return { state, ok: false, message: `购车款需 ${fmt(price)}，现金不足。`, mood: 'hardship' };
   }
   next.money -= price;
   const veh: OwnedVehicle = {
@@ -1503,19 +1741,25 @@ export function buyVehicle(state: LifeState, type: VehicleType): ActivityActionR
     type,
     purchaseYear: next.year,
     purchasePrice: price,
-    currentValue: price,
+    currentValue: Math.round(price * 0.9), // Drive-off-the-lot depreciation (prevents buy/sell spam)
     prestigeBonus: tpl.prestigeBonus,
     annualMaintenance: Math.round(price * tpl.maintRate),
   };
   act.vehicles.push(veh);
-  next.so = clamp(next.so + Math.round(tpl.prestigeBonus * 0.5), 0, 100);
-  next.h = clamp(next.h + 6, 0, 100);
-  const msg = `${tpl.icon} 喜提新车「${tpl.label}」（$${price.toLocaleString()} PPP），社会声望与出行体验大幅提升！`;
+  if (act.vehicles.length <= 3) {
+    next.so = clamp(next.so + Math.round(tpl.prestigeBonus * 0.4), 0, 100);
+    next.h = clamp(next.h + 5, 0, 100);
+  }
+  const msg = `${tpl.icon} 喜提新车「${tpl.label}」（${fmt(price)}），出行体验与社会声望提升！`;
   pushActivityLog(next, `购置座驾 · ${tpl.label}`, msg, 'joy', '名车展厅');
   return { state: next, ok: true, message: msg, mood: 'joy' };
 }
 
-export function sellVehicle(state: LifeState, vehicleId: string): ActivityActionResult {
+export function sellVehicle(
+  state: LifeState,
+  vehicleId: string,
+  fmt: MoneyFormatter = defaultFmt
+): ActivityActionResult {
   const next = shallowCloneWithActivities(state);
   const act = next.activities!;
   const idx = act.vehicles.findIndex((v) => v.id === vehicleId);
@@ -1526,7 +1770,7 @@ export function sellVehicle(state: LifeState, vehicleId: string): ActivityAction
   return {
     state: next,
     ok: true,
-    message: `已将二手「${veh.name}」变现，回款 +$${veh.currentValue.toLocaleString()} PPP。`,
+    message: `已将二手「${veh.name}」变现，回款 +${fmt(veh.currentValue)}。`,
     mood: 'neutral',
   };
 }
@@ -1534,20 +1778,24 @@ export function sellVehicle(state: LifeState, vehicleId: string): ActivityAction
 export function tradePortfolio(
   state: LifeState,
   bucket: keyof FinancialPortfolio,
-  deltaAmount: number
+  deltaAmount: number,
+  fmt: MoneyFormatter = defaultFmt
 ): ActivityActionResult {
   const next = shallowCloneWithActivities(state);
+  if (next.age < 16) {
+    return { state, ok: false, message: '未满 16 岁暂无法开立个人证券理财账户。', mood: 'neutral' };
+  }
   const port = next.activities!.portfolio;
   if (deltaAmount > 0) {
     if (next.money < deltaAmount) {
-      return { state, ok: false, message: '可用现金不足以买入该笔理财。', mood: 'hardship' };
+      return { state, ok: false, message: `可用现金不足（需 ${fmt(deltaAmount)}）。`, mood: 'hardship' };
     }
     next.money -= deltaAmount;
     port[bucket] += deltaAmount;
     return {
       state: next,
       ok: true,
-      message: `📈 成功申购 $${deltaAmount.toLocaleString()} PPP，持仓已更新。`,
+      message: `📈 成功申购 ${fmt(deltaAmount)}，持仓已更新。`,
       mood: 'joy',
     };
   }
@@ -1560,7 +1808,7 @@ export function tradePortfolio(
   return {
     state: next,
     ok: true,
-    message: `💵 成功赎回 $${withdraw.toLocaleString()} PPP 至现金账户。`,
+    message: `💵 成功赎回 ${fmt(withdraw)} 至现金账户。`,
     mood: 'neutral',
   };
 }
@@ -1570,21 +1818,43 @@ export function tradePortfolio(
 // ============================================================================
 export function doLeisureActivity(
   state: LifeState,
-  action: 'gym' | 'checkup' | 'therapy' | 'vacation' | 'cosmetic'
+  action: 'gym' | 'checkup' | 'therapy' | 'vacation' | 'cosmetic',
+  fmt: MoneyFormatter = defaultFmt
 ): ActivityActionResult {
   const next = shallowCloneWithActivities(state);
   const act = next.activities!;
   const vit = act.vitality;
-  const ppp = getEraNominalPpp(next);
 
   if (vit.jailYearsLeft > 0) {
     return { state, ok: false, message: '服刑期间无法外出休闲。', mood: 'hardship' };
   }
 
+  const limits: Record<typeof action, number> = {
+    gym: 2,
+    checkup: 1,
+    therapy: 2,
+    vacation: 2,
+    cosmetic: 1,
+  };
+  const key = `leisure_${action}`;
+  if (getYearlyCount(act, key) >= limits[action]) {
+    return {
+      state,
+      ok: false,
+      message: `该项目今年已达合理频次上限（${limits[action]}次/年），明年再来吧。`,
+      mood: 'neutral',
+    };
+  }
+
+  const cost = getLeisureCost(next, action);
+  if (next.money < cost) {
+    return { state, ok: false, message: `现金不足（需要 ${fmt(cost)}）。`, mood: 'hardship' };
+  }
+
+  incYearlyCount(act, key);
+  next.money -= cost;
+
   if (action === 'gym') {
-    const cost = Math.round(Math.max(150, ppp * 0.025));
-    if (next.money < cost) return { state, ok: false, message: `健身卡费用需 $${cost.toLocaleString()} PPP。`, mood: 'hardship' };
-    next.money -= cost;
     next.hl = clamp(next.hl + 5, 1, 100);
     vit.appearance = clamp(vit.appearance + 4, 0, 100);
     vit.stress = clamp(vit.stress - 15, 0, 100);
@@ -1593,16 +1863,14 @@ export function doLeisureActivity(
     return {
       state: next,
       ok: true,
-      message: `💪 你去健身房挥汗如雨，健康 +5、魅力 +4，压力明显下降！`,
+      message: `💪 健身房塑形锻炼完成（花费 ${fmt(cost)}），健康 +5、魅力 +4，压力 -15！`,
       mood: 'joy',
     };
   }
 
   if (action === 'checkup') {
-    const cost = Math.round(Math.max(300, ppp * 0.06));
-    if (next.money < cost) return { state, ok: false, message: `全面体检治疗需 $${cost.toLocaleString()} PPP。`, mood: 'hardship' };
-    next.money -= cost;
-    next.hl = clamp(next.hl + 8, 1, 100);
+    next.hl = clamp(next.hl + 12, 1, 100);
+    vit.fatigue = clamp(vit.fatigue - 15, 0, 100);
     let treatedCount = 0;
     for (const c of next.conds) {
       if (!c.treated) {
@@ -1612,48 +1880,42 @@ export function doLeisureActivity(
     }
     const msg =
       treatedCount > 0
-        ? `🏥 全面体检并规范用药，成功控制了 ${treatedCount} 项慢性病，健康度 +8！`
-        : `🏥 全面深度体检与理疗完成，身体指标稳中向好，健康度 +8！`;
+        ? `🏥 全面体检并规范用药（花费 ${fmt(cost)}），成功控制了 ${treatedCount} 项慢性病，健康 +12！`
+        : `🏥 全面深度体检与理疗完成（花费 ${fmt(cost)}），健康 +12、疲劳 -15！`;
     pushActivityLog(next, '全面体检与诊疗', msg, 'joy', '健康疗愈');
     return { state: next, ok: true, message: msg, mood: 'joy' };
   }
 
   if (action === 'therapy') {
-    const cost = Math.round(Math.max(250, ppp * 0.04));
-    if (next.money < cost) return { state, ok: false, message: `心理咨询费用需 $${cost.toLocaleString()} PPP。`, mood: 'hardship' };
-    next.money -= cost;
-    vit.stress = clamp(vit.stress - 32, 0, 100);
-    vit.fatigue = clamp(vit.fatigue - 12, 0, 100);
-    next.h = clamp(next.h + 9, 0, 100);
+    vit.stress = clamp(vit.stress - 34, 0, 100);
+    vit.fatigue = clamp(vit.fatigue - 14, 0, 100);
+    next.h = clamp(next.h + 12, 0, 100);
+    // Psychotherapy actively treats clinical depression!
+    const dep = next.conds.find((c) => c.id === 'dep' && !c.treated);
+    if (dep) dep.treated = true;
     return {
       state: next,
       ok: true,
-      message: `🧘 深度心理咨询让你卸下焦虑包袱，压力骤降 32 点，幸福感 +9！`,
+      message: `🧘 深度心理咨询（花费 ${fmt(cost)}）让你卸下焦虑包袱，压力 -34、幸福 +12${dep ? '，重度抑郁症已转入规范治疗' : ''}！`,
       mood: 'joy',
     };
   }
 
   if (action === 'vacation') {
-    const cost = Math.round(Math.max(1200, ppp * 0.18));
-    if (next.money < cost) return { state, ok: false, message: `出国奢华度假需 $${cost.toLocaleString()} PPP。`, mood: 'hardship' };
-    next.money -= cost;
     vit.fatigue = clamp(vit.fatigue - 45, 0, 100);
     vit.stress = clamp(vit.stress - 38, 0, 100);
-    next.h = clamp(next.h + 14, 0, 100);
-    next.hl = clamp(next.hl + 4, 1, 100);
-    const msg = `🏝️ 你飞往阳光海岸度过了一场忘却烦恼的奢华假期，疲劳与压力大幅清零，幸福感 +14！`;
+    next.h = clamp(next.h + 16, 0, 100);
+    next.hl = clamp(next.hl + 6, 1, 100);
+    const msg = `🏝️ 你出海度过了一场忘却烦恼的奢华假期（花费 ${fmt(cost)}），疲劳 -45、压力 -38、幸福 +16！`;
     pushActivityLog(next, '环球奢华度假', msg, 'joy', '品质生活');
     return { state: next, ok: true, message: msg, mood: 'joy' };
   }
 
   // cosmetic
-  const cost = Math.round(Math.max(1800, ppp * 0.25));
-  if (next.money < cost) return { state, ok: false, message: `医美整形项目需 $${cost.toLocaleString()} PPP。`, mood: 'hardship' };
-  next.money -= cost;
   if (Math.random() < 0.12) {
     vit.appearance = clamp(vit.appearance - 10, 5, 100);
     next.h = clamp(next.h - 10, 0, 100);
-    const msg = `😱 医美机构操作失误导致术后肿胀翻车，魅力 -10，心情跌落谷底……`;
+    const msg = `😱 医美机构操作失误导致术后肿胀翻车（损失 ${fmt(cost)}），魅力 -10，心情跌落谷底……`;
     pushActivityLog(next, '医美微调翻车', msg, 'hardship', '生活插曲');
     return { state: next, ok: false, message: msg, mood: 'hardship' };
   }
@@ -1662,14 +1924,15 @@ export function doLeisureActivity(
   return {
     state: next,
     ok: true,
-    message: `✨ 医美微调效果惊艳自然，个人魅力跃升至 ${vit.appearance} 分！`,
+    message: `✨ 医美微调效果自然惊艳（花费 ${fmt(cost)}），个人魅力跃升至 ${vit.appearance} 分！`,
     mood: 'joy',
   };
 }
 
 export function doRiskActivity(
   state: LifeState,
-  action: 'lottery' | 'casino' | 'shoplift' | 'underground_bet'
+  action: 'lottery' | 'casino' | 'shoplift' | 'underground_bet',
+  fmt: MoneyFormatter = defaultFmt
 ): ActivityActionResult {
   const next = shallowCloneWithActivities(state);
   const act = next.activities!;
@@ -1681,67 +1944,74 @@ export function doRiskActivity(
   }
 
   if (action === 'lottery') {
-    const cost = Math.round(Math.max(20, ppp * 0.004));
-    if (next.money < cost) return { state, ok: false, message: '连买彩票的零钱都不够了。', mood: 'hardship' };
+    const cost = Math.max(scaleMinUsd(next, 20), Math.round(ppp * 0.004));
+    if (next.money < cost) return { state, ok: false, message: `连买彩票的钱（${fmt(cost)}）都不够了。`, mood: 'hardship' };
     next.money -= cost;
     const roll = Math.random();
     if (roll < 0.015) {
-      const jackpot = Math.round(Math.max(60000, ppp * 12));
+      const jackpot = Math.max(scaleMinUsd(next, 60000), Math.round(ppp * 12));
       next.money += jackpot;
       next.h = clamp(next.h + 25, 0, 100);
-      const msg = `🎰 逆天改命！！你买的彩票竟然中了超级头奖 +$${jackpot.toLocaleString()} PPP！！`;
+      const msg = `🎰 逆天改命！！你买的彩票竟然中了超级头奖 +${fmt(jackpot)}！！`;
       pushActivityLog(next, '彩票喜中超级头奖！', msg, 'milestone', '横财天降');
       return { state: next, ok: true, message: msg, mood: 'milestone' };
     }
     if (roll < 0.14) {
       const smallWin = cost * 8;
       next.money += smallWin;
-      return { state: next, ok: true, message: `🎟️ 刮出小奖 +$${smallWin.toLocaleString()} PPP，今晚加个鸡腿！`, mood: 'joy' };
+      return { state: next, ok: true, message: `🎟️ 刮出小奖 +${fmt(smallWin)}，今晚加个鸡腿！`, mood: 'joy' };
     }
-    return { state: next, ok: false, message: `🎟️ 谢谢惠顾（-$${cost.toLocaleString()} PPP），离暴富只差几个号码。`, mood: 'neutral' };
+    return { state: next, ok: false, message: `🎟️ 谢谢惠顾（-${fmt(cost)}），离暴富只差几个号码。`, mood: 'neutral' };
   }
 
   if (action === 'casino') {
-    const bet = Math.round(Math.max(500, Math.min(next.money * 0.25, ppp * 0.35)));
-    if (next.money < bet || bet < 100) {
-      return { state, ok: false, message: '筹码不足，赌场谢绝入内。', mood: 'hardship' };
+    const minBet = scaleMinUsd(next, 150);
+    const bet = Math.round(Math.max(minBet, Math.min(next.money * 0.25, ppp * 0.35)));
+    if (next.money < bet || bet < 10) {
+      return { state, ok: false, message: `筹码不足（最低需 ${fmt(minBet)}），娱乐场谢绝入内。`, mood: 'hardship' };
     }
     const warn = applyFatigueAndStress(next, 8, 16);
+    if (!next.alive) {
+      return { state: next, ok: false, message: warn || '过劳猝死', mood: 'hardship' };
+    }
     if (Math.random() < 0.44) {
       next.money += bet;
       next.h = clamp(next.h + 8, 0, 100);
-      const msg = `🃏 赌桌大杀四方！你赢走筹码 +$${bet.toLocaleString()} PPP！${warn ? ` ${warn}` : ''}`;
+      const msg = `🃏 赌桌大杀四方！你赢走筹码 +${fmt(bet)}！${warn ? ` ${warn}` : ''}`;
       return { state: next, ok: true, message: msg, mood: 'joy' };
     }
     next.money -= bet;
     next.h = clamp(next.h - 10, 0, 100);
-    const msg = `💸 手气背透，赌桌折戟输掉 -$${bet.toLocaleString()} PPP……${warn ? ` ${warn}` : ''}`;
+    const msg = `💸 手气背透，赌桌折戟输掉 -${fmt(bet)}……${warn ? ` ${warn}` : ''}`;
     return { state: next, ok: false, message: msg, mood: 'hardship' };
   }
 
   // shoplift or underground_bet (real legal risk!)
   const warn = applyFatigueAndStress(next, 12, 22);
+  if (!next.alive) {
+    return { state: next, ok: false, message: warn || '过劳猝死', mood: 'hardship' };
+  }
   const catchChance = action === 'shoplift' ? 0.34 : 0.42;
   if (Math.random() < catchChance) {
-    const fine = Math.round(Math.max(600, ppp * 0.25));
+    const fine = Math.max(scaleMinUsd(next, 600), Math.round(ppp * 0.25));
     const years = action === 'shoplift' ? 1 : 2;
     next.money = Math.max(0, next.money - fine);
     vit.criminalRecord += 1;
     vit.jailYearsLeft = years;
     next.so = clamp(next.so - 18, 0, 100);
     next.h = clamp(next.h - 20, 0, 100);
-    const msg = `🚓 东窗事发！警方当场将你抓获，法院判处罚金 $${fine.toLocaleString()} PPP 并入狱服刑 ${years} 年！`;
+    const msg = `🚓 东窗事发！警方当场将你抓获，法院判处罚金 ${fmt(fine)} 并入狱服刑 ${years} 年！`;
     pushActivityLog(next, '违法被捕入狱', msg, 'hardship', '法治与人生');
     return { state: next, ok: false, message: msg, mood: 'hardship' };
   }
 
   const loot = Math.round(
     action === 'shoplift'
-      ? Math.max(400, ppp * 0.09)
-      : Math.max(2500, ppp * 0.48)
+      ? Math.max(scaleMinUsd(next, 400), ppp * 0.09)
+      : Math.max(scaleMinUsd(next, 2500), ppp * 0.48)
   );
   next.money += loot;
-  const msg = `🕶️ 铤而走险竟然得手了！你暗中获利 +$${loot.toLocaleString()} PPP，但心跳加速冷汗直冒……${warn ? ` ${warn}` : ''}`;
+  const msg = `🕶️ 铤而走险竟然得手了！你暗中获利 +${fmt(loot)}，但心跳加速冷汗直冒……${warn ? ` ${warn}` : ''}`;
   pushActivityLog(next, '灰色偏门得手', msg, 'neutral', '偏门冒险');
   return { state: next, ok: true, message: msg, mood: 'neutral' };
 }
