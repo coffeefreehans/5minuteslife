@@ -21,6 +21,7 @@ import type {
 import { generateName } from '../data';
 import { CAREER_TRACKS } from '../data/traitsAndCareers';
 import { getEffectiveNominalPpp, getMacroEconomyForYear } from './era';
+import { evaluateGrain } from './grain';
 import { clamp, uid } from './math';
 
 /** Era- and inflation-adjusted nominal PPP for the player's current year */
@@ -402,21 +403,104 @@ function applyFatigueAndStress(
   fatigueDelta: number,
   stressDelta: number
 ): string | null {
-  const vit = ensureActivities(state).vitality;
+  const act = ensureActivities(state);
+  const vit = act.vitality;
   vit.fatigue = clamp(Math.round(vit.fatigue + fatigueDelta), 0, 100);
   vit.stress = clamp(Math.round(vit.stress + stressDelta), 0, 100);
   vit.actionsThisYear += 1;
 
-  // Overwork / burnout consequences (no hard AP cap, purely realistic fatigue/stress feedback!)
-  if (vit.fatigue >= 92 || vit.stress >= 90) {
-    state.hl = clamp(state.hl - 4, 1, 100);
-    state.h = clamp(state.h - 5, 0, 100);
-    return '⚠️ 过劳警告：你透支了太多精力与心神，健康与情绪明显下滑，建议尽快休假或体检！';
+  // Only trigger negative burnout side-effects when the action actually INCREASES fatigue or stress
+  if (fatigueDelta <= 0 && stressDelta <= 0) {
+    return null;
   }
-  if (vit.fatigue >= 75 || vit.stress >= 75) {
-    state.hl = clamp(state.hl - 1.5, 1, 100);
-    state.h = clamp(state.h - 2, 0, 100);
-    return '😮‍💨 身心已相当疲惫，继续连轴转会损伤健康。';
+
+  const warnings: string[] = [];
+
+  // 1. Extreme Health Collapse -> Sudden Cardiac Arrest (Karoshi / 过劳猝死) or Emergency ER Hospitalization!
+  if (state.hl <= 8 && (vit.fatigue >= 90 || vit.stress >= 90)) {
+    if (Math.random() < 0.35) {
+      state.alive = false;
+      state.deathCause = '过劳心源性猝死';
+      state.deathDescription =
+        '在健康见底、压力与疲劳双双爆表的状态下仍强行透支身体，突发急性心肌梗死抢救无效离世。';
+      state.isPeacefulSleep = false;
+      state.grainResult = evaluateGrain(state);
+      pushActivityLog(
+        state,
+        '终年 ' + state.age + ' 岁 · 过劳猝死',
+        state.deathDescription,
+        'hardship',
+        '生命终点'
+      );
+      return '💀 你在极度透支中突发心源性猝死，抢救无效……';
+    }
+    // Emergency ER admission & medical bill!
+    const oopMult = 0.5 + (state.country.oopHealth ?? 30) / 100;
+    const erBill = Math.max(scaleMinUsd(state, 900), Math.round(getEraNominalPpp(state) * 0.22 * oopMult));
+    if (state.money >= erBill) {
+      state.money -= erBill;
+    } else {
+      const shortfall = erBill - Math.max(0, state.money);
+      state.money = 0;
+      state.debt += shortfall;
+    }
+    state.hl = clamp(state.hl + 12, 1, 100);
+    vit.fatigue = clamp(vit.fatigue - 30, 0, 100);
+    act.workPerformance = clamp(act.workPerformance - 20, 0, 100);
+    const erMsg = `🚑 突发晕厥被送入急诊抢救！支付高额急救医疗费 $${erBill.toLocaleString()}（绩效 -20），再透支随时可能猝死！`;
+    pushActivityLog(state, '过劳晕厥 · 急诊抢救', erMsg, 'hardship', '健康危机');
+    warnings.push(erMsg);
+  } else if (vit.fatigue >= 90 || vit.stress >= 90) {
+    state.hl = clamp(state.hl - 5, 1, 100);
+    state.h = clamp(state.h - 6, 0, 100);
+    warnings.push('⚠️ 极度过劳：健康 -5、幸福 -6，再硬撑将触发急诊住院甚至猝死！');
+  } else if (vit.fatigue >= 75 || vit.stress >= 75) {
+    state.hl = clamp(state.hl - 2, 1, 100);
+    state.h = clamp(state.h - 2.5, 0, 100);
+    warnings.push('😮‍💨 身心疲惫，健康与情绪正在下滑。');
+  }
+
+  // 2. Extreme Low Happiness / High Stress -> Clinical Depression, Job/Business Fallout & Partner Strain!
+  if (state.alive && (state.h <= 12 || vit.stress >= 92)) {
+    const hasDep = state.conds.some((c) => c.id === 'dep');
+    if (!hasDep && Math.random() < 0.45) {
+      state.conds.push({
+        id: 'dep',
+        name: '重度抑郁症',
+        diagnosedAge: state.age,
+        treated: false,
+      });
+      const depMsg = '🌧️ 长期情绪崩溃与高压让你确诊「重度抑郁症」，需尽快前往医院或心理咨询治疗！';
+      pushActivityLog(state, '确诊重度抑郁症', depMsg, 'hardship', '心理危机');
+      warnings.push(depMsg);
+    }
+
+    if (state.h <= 10) {
+      act.workPerformance = clamp(act.workPerformance - 14, 0, 100);
+      if (act.businesses.length > 0) {
+        act.businesses[0].reputation = clamp(act.businesses[0].reputation - 8, 10, 100);
+      }
+      if (act.partner) {
+        act.partner.affection = clamp(act.partner.affection - 8, 0, 100);
+      }
+      warnings.push('🥀 幸福感见底引发情绪失控：职场绩效 -14，伴侣/企业口碑同步受损！');
+    }
+  }
+
+  return warnings.length > 0 ? warnings.join(' ') : null;
+}
+
+/**
+ * Guard preventing infinite spam-grinding when body or mind has completely collapsed
+ */
+function checkBurnoutLockout(state: LifeState): string | null {
+  const act = ensureActivities(state);
+  const vit = act.vitality;
+  if (state.hl <= 5 && vit.fatigue >= 85) {
+    return '🏥 身体已彻底亮红灯（健康 ≤ 5 且极度疲劳），你根本爬不起来干活！请立即去「婚恋与生活」体检/度假或带薪摸鱼休养。';
+  }
+  if (state.h <= 5 && vit.stress >= 90) {
+    return '🌧️ 你的精神已经彻底崩溃（幸福 ≤ 5 且压力爆表），完全无法集中精力工作！请先心理咨询、度假或摸鱼减压。';
   }
   return null;
 }
@@ -474,17 +558,37 @@ export function settleActivitiesAnnualTick(
   vit.actionsThisYear = 0;
   act.raisedSalaryThisYear = false;
 
-  if (vit.stress >= 85) {
-    state.hl = clamp(state.hl - 5, 1, 100);
-    state.h = clamp(state.h - 6, 0, 100);
+  if (vit.stress >= 85 || state.hl <= 15 || state.h <= 15) {
+    if (vit.stress >= 85) {
+      state.hl = clamp(state.hl - 6, 1, 100);
+      state.h = clamp(state.h - 6, 0, 100);
+    }
+    if (state.h <= 15) {
+      // Chronic severe unhappiness damages health, performance, business reputation & partner bond
+      state.hl = clamp(state.hl - 4, 1, 100);
+      act.workPerformance = clamp(act.workPerformance - 12, 0, 100);
+      if (act.partner) {
+        act.partner.affection = clamp(act.partner.affection - 10, 0, 100);
+      }
+      if (!state.conds.some((c) => c.id === 'dep') && Math.random() < 0.35) {
+        state.conds.push({ id: 'dep', name: '重度抑郁症', diagnosedAge: state.age, treated: false });
+      }
+    }
+    if (state.hl <= 15 && state.income > 0 && state.occupation !== '退休') {
+      // Poor health forces unpaid sick leave / income drop
+      state.income = Math.max(80, Math.round(state.income * 0.85));
+    }
     const entry: LifeLogEntry = {
       id: uid('log'),
       age: state.age,
       year: state.year,
       kind: 'health',
-      title: '长期高压引发过劳综合征',
-      text: '持续超负荷运转让你彻夜失眠、心悸乏力，医生强烈建议你立刻停下来休养。',
-      tag: '过劳预警',
+      title: state.hl <= 15 ? '健康恶化被迫减产休养' : '长期高压与低落情绪引发身心衰退',
+      text:
+        state.hl <= 15
+          ? '你的身体状况亮起红灯，频繁请病假导致年收入缩水 15%，死亡风险急剧攀升！'
+          : '持续高压与幸福感枯竭导致失眠抑郁、绩效滑坡，人际与伴侣感情亦出现裂痕。',
+      tag: '身心危机',
       mood: 'hardship',
     };
     state.logs.push(entry);
@@ -717,11 +821,19 @@ export function performWorkAction(
   }
 
   if (action === 'overtime') {
+    const lockout = checkBurnoutLockout(next);
+    if (lockout) return { state, ok: false, message: lockout, mood: 'hardship' };
+
     const warn = applyFatigueAndStress(next, 18, 15);
-    act.workPerformance = clamp(act.workPerformance + 14, 0, 100);
-    const bonus = Math.round(Math.max(400, next.income * 0.08));
+    if (!next.alive) {
+      return { state: next, ok: false, message: warn || '过劳猝死', mood: 'hardship' };
+    }
+    const efficiency = next.hl <= 20 || next.h <= 20 ? 0.45 : 1.0;
+    act.workPerformance = clamp(act.workPerformance + Math.round(14 * efficiency), 0, 100);
+    const bonus = Math.round(Math.max(scaleMinUsd(next, 400), next.income * 0.08) * efficiency);
     next.money += bonus;
-    const msg = `你主动揽下核心项目连轴加班，绩效大幅涨至 ${act.workPerformance} 分，并拿到加班奖金 +$${bonus.toLocaleString()} PPP！${warn ? ` ${warn}` : ''}`;
+    const lowStatNote = efficiency < 1 ? '（因健康/幸福过低，状态极差，效率与奖金减半！）' : '';
+    const msg = `你主动揽下核心项目连轴加班，绩效涨至 ${act.workPerformance} 分，拿到加班奖金 +$${bonus.toLocaleString()}！${lowStatNote}${warn ? ` ${warn}` : ''}`;
     pushActivityLog(next, '拼命加班刷业绩', msg, 'neutral', '职场打拼');
     return { state: next, ok: true, message: msg, mood: 'neutral' };
   }
@@ -754,14 +866,22 @@ export function performWorkAction(
   }
 
   // side_hustle
+  const lockout = checkBurnoutLockout(next);
+  if (lockout) return { state, ok: false, message: lockout, mood: 'hardship' };
+
   const warn = applyFatigueAndStress(next, 20, 12);
+  if (!next.alive) {
+    return { state: next, ok: false, message: warn || '过劳猝死', mood: 'hardship' };
+  }
+  const efficiency = next.hl <= 20 || next.h <= 20 ? 0.45 : 1.0;
   const hustleIncome = Math.round(
-    Math.max(scaleMinUsd(next, 500), getEraNominalPpp(next) * (0.1 + Math.random() * 0.14))
+    Math.max(scaleMinUsd(next, 500), getEraNominalPpp(next) * (0.1 + Math.random() * 0.14)) * efficiency
   );
   next.money += hustleIncome;
   const hustles = ['下班跑网约车/外卖', '夜市摆摊卖手作', '做短视频自媒体接商单', '周末做线上家教'];
   const picked = hustles[Math.floor(Math.random() * hustles.length)];
-  const msg = `你利用业余时间「${picked}」，辛苦赚得外快 +$${hustleIncome.toLocaleString()} PPP！${warn ? ` ${warn}` : ''}`;
+  const lowStatNote = efficiency < 1 ? '（状态极差导致收入减半！）' : '';
+  const msg = `你利用业余时间「${picked}」，赚得外快 +$${hustleIncome.toLocaleString()}！${lowStatNote}${warn ? ` ${warn}` : ''}`;
   pushActivityLog(next, `副业搞钱 · ${picked}`, msg, 'joy', '副业兼职');
   return { state: next, ok: true, message: msg, mood: 'joy' };
 }
@@ -785,6 +905,8 @@ export function startBusiness(
   if (act.vitality.jailYearsLeft > 0) {
     return { state, ok: false, message: '服刑期间无法注册公司。', mood: 'hardship' };
   }
+  const lockout = checkBurnoutLockout(next);
+  if (lockout) return { state, ok: false, message: lockout, mood: 'hardship' };
 
   const cost = getBusinessStartupCost(next, industry);
   if (!useBankLoan && next.money < cost) {

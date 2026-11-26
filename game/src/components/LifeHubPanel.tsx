@@ -182,6 +182,25 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
             {feedback.text}
           </div>
         )}
+
+        {(life.hl <= 20 || life.h <= 20) && (
+          <div
+            style={{
+              marginTop: 8,
+              padding: '8px 12px',
+              borderRadius: 'var(--radius-sm, 8px)',
+              fontSize: '0.78rem',
+              background: 'rgba(181,65,60,0.11)',
+              border: '1px solid rgba(181,65,60,0.35)',
+              color: 'var(--terracotta, #B5413C)',
+              fontWeight: 600,
+            }}
+          >
+            🚨 身心危急副作用生效中：
+            {life.hl <= 20 && '【健康过低】工作与副业收益减半，继续透支将触发高额急诊住院甚至过劳猝死！'}
+            {life.h <= 20 && '【幸福见底】极易确诊重度抑郁症，职场绩效暴跌、伴侣疏离且无法继续强行加班！'}
+          </div>
+        )}
       </section>
 
       {/* ================= SUB-TAB 1: CAREER & ENTREPRENEURSHIP ================= */}

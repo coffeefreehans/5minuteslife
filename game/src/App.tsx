@@ -788,6 +788,10 @@ export const App: React.FC = () => {
             worldMarket={worldMarket}
             onUpdateLife={(nextLife) => {
               setLife(nextLife);
+              if (!nextLife.alive) {
+                finalizeDeath(nextLife);
+                return;
+              }
               saveActiveLife(nextLife);
               setSavedLife(nextLife);
             }}
