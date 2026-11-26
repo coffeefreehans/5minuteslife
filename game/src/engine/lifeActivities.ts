@@ -422,6 +422,8 @@ function shallowCloneWithActivities(state: LifeState): LifeState {
   return {
     ...state,
     career: { ...state.career, skills: { ...state.career.skills } },
+    cashflow: { ...state.cashflow },
+    flags: { ...state.flags },
     family: {
       ...state.family,
       mother: { ...state.family.mother },
@@ -737,6 +739,9 @@ export function settleActivitiesAnnualTick(
   }
 
   // 4. Real Estate annual rent, maintenance & market value (tracks CPI inflation/deflation!)
+  if (act.properties.length > 0) {
+    state.flags.ownsHome = true;
+  }
   const reTrend = (worldMarket?.realEstateTrend ?? 0.03) + macro.inflationRate * 0.85;
   let netPropertyCash = 0;
   let hasSchoolDistrict = false;
@@ -1618,6 +1623,7 @@ export function buyProperty(
     schoolBonus: tpl.schoolBonus,
   };
   act.properties.push(prop);
+  next.flags.ownsHome = true;
   next.family.housingLabel = prop.name;
   next.cashflow.housingMode = withMortgage ? 'mortgage' : 'owned';
   next.h = clamp(next.h + (act.properties.length === 1 ? 8 : 3), 0, 100);
@@ -1665,9 +1671,11 @@ export function sellProperty(
   act.properties.splice(idx, 1);
 
   if (act.properties.length === 0) {
+    next.flags.ownsHome = false;
     next.cashflow.housingMode = 'rent';
     next.family.housingLabel = '租住公寓';
   } else {
+    next.flags.ownsHome = true;
     next.family.housingLabel = act.properties[0].name;
   }
 

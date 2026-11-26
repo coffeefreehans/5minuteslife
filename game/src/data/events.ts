@@ -293,7 +293,13 @@ export const LIFE_EVENTS: LifeEvent[] = [
     maxAge: 42,
     text: '房东通知下个季度涨租，你花了好几个晚上在地图上寻找更远但便宜一点的落脚处。',
     weight: 7,
-    condition: (s) => s.isUrban && s.q <= 3 && !s.flags.ownsHome,
+    condition: (s) =>
+      s.isUrban &&
+      s.q <= 3 &&
+      !s.flags.ownsHome &&
+      !(s.activities?.properties && s.activities.properties.length > 0) &&
+      s.cashflow?.housingMode !== 'owned' &&
+      s.cashflow?.housingMode !== 'mortgage',
     delta: { h: -3, money: -300 },
     poles: { f: 1 },
   },
@@ -1334,7 +1340,12 @@ export const DECISIONS: DecisionDef[] = [
     description: '房价与房租都在起伏。掏空积蓄再背上二十年按揭，就能拥有一套写着自己名字的房子。',
     weight: 9,
     once: true,
-    condition: (s) => !s.flags.ownsHome && !s.inSchool,
+    condition: (s) =>
+      !s.flags.ownsHome &&
+      !(s.activities?.properties && s.activities.properties.length > 0) &&
+      s.cashflow?.housingMode !== 'owned' &&
+      s.cashflow?.housingMode !== 'mortgage' &&
+      !s.inSchool,
     choices: [
       {
         id: 'buy_house',
@@ -1344,6 +1355,24 @@ export const DECISIONS: DecisionDef[] = [
         delta: { money: -2500, debt: 8000, h: 6 },
         poles: { r: 4, m: 3, c: 1 },
         setFlags: { ownsHome: true },
+        effect: (s) => {
+          s.cashflow.housingMode = 'mortgage';
+          s.family.housingLabel = `${s.country.name}温馨家庭住宅`;
+          if (s.activities) {
+            s.activities.properties.push({
+              id: `prop-story-${s.year}`,
+              name: `${s.country.name}温馨家庭住宅`,
+              type: 'family_home',
+              purchaseYear: s.year,
+              purchasePrice: 10500,
+              currentValue: 10500,
+              mortgageRemaining: 8000,
+              isRented: false,
+              annualRent: 500,
+              annualMaintenance: 160,
+            });
+          }
+        },
       },
       {
         id: 'keep_renting',
