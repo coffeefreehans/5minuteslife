@@ -1589,14 +1589,18 @@ export function interactWithPerson(
   }
 
   const def = RELATION_ACTIONS.find((a) => a.id === actionType);
-  const eraCountry = applyEraCountryAdjustments(prevState.country, prevState.year);
+  const nomPpp = getEffectiveNominalPpp(prevState.country, prevState.year);
   const cost =
     def && def.costPctOfPpp > 0
-      ? Math.max(def.minCostUsd, Math.round(eraCountry.ppp * def.costPctOfPpp))
+      ? Math.max(10, Math.round(nomPpp * def.costPctOfPpp))
       : 0;
 
   if (cost > 0 && prevState.money < cost) {
-    return { state: prevState, success: false, reason: '当前积蓄不足以进行经济资助' };
+    return {
+      state: prevState,
+      success: false,
+      reason: `可用现金不足以进行经济资助（需 $${cost.toLocaleString()}），可先选择免费的「问候」「照料」或「沟通」。`,
+    };
   }
 
   const state = cloneState(prevState);
@@ -1612,6 +1616,12 @@ export function interactWithPerson(
 
   if (target.role === 'mother') state.family.mother.relation = target.affinity;
   if (target.role === 'father') state.family.father.relation = target.affinity;
+  if (target.role === 'spouse' && state.activities?.partner) {
+    state.activities.partner.affection = target.affinity;
+  }
+  if (state.activities?.vitality) {
+    state.activities.vitality.stress = clamp(state.activities.vitality.stress - 6, 0, 100);
+  }
 
   if (def?.delta) applyStatDelta(state, def.delta);
   if (def?.poles) addPoles(state, def.poles);

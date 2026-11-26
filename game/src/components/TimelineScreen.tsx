@@ -23,7 +23,9 @@ import { OnlineWorldPanel } from './OnlineWorldPanel';
 import {
   computeTotalNetWorth,
   ensureActivities,
+  getEffectiveNominalPpp,
   getMacroEconomyForYear,
+  interactWithPerson,
 } from '../engine';
 import {
   LifeMapGrid,
@@ -235,6 +237,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   const [showCashflow, setShowCashflow] = useState(false);
   const [focusPopoverOpen, setFocusPopoverOpen] = useState(false);
   const [expandedRelationId, setExpandedRelationId] = useState<string | null>(null);
+  const [relationFeedback, setRelationFeedback] = useState<{ text: string; ok: boolean } | null>(null);
   const [compareHomeProfile, setCompareHomeProfile] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
@@ -738,6 +741,22 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               <span className="tag">{life.family.housingLabel}</span>
             </div>
 
+            {relationFeedback && (
+              <div
+                style={{
+                  marginBottom: 8,
+                  padding: '6px 10px',
+                  borderRadius: 8,
+                  fontSize: '0.75rem',
+                  background: relationFeedback.ok ? 'rgba(46,90,76,0.1)' : 'rgba(181,65,60,0.1)',
+                  border: `1px solid ${relationFeedback.ok ? 'rgba(46,90,76,0.3)' : 'rgba(181,65,60,0.35)'}`,
+                  color: 'var(--ink)',
+                }}
+              >
+                {relationFeedback.text}
+              </div>
+            )}
+
             {life.relations && life.relations.length > 0 ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {life.relations.filter((r) => r.alive).slice(0, 6).map((rel) => {
@@ -773,19 +792,45 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                       </div>
                       {isOpen && !interactedThisYear && (
                         <div className="relation-actions-bar">
-                          {RELATION_BTNS.map((rb) => (
-                            <button
-                              key={rb.id}
-                              type="button"
-                              className="btn btn--secondary btn--xs"
-                              onClick={() => {
-                                onInteractPerson(rel.id, rb.id);
-                                setExpandedRelationId(null);
-                              }}
-                            >
-                              {rb.label}
-                            </button>
-                          ))}
+                          {RELATION_BTNS.map((rb) => {
+                            const supportCost =
+                              rb.id === 'support'
+                                ? Math.max(10, Math.round(getEffectiveNominalPpp(life.country, life.year) * 0.05))
+                                : 0;
+                            return (
+                              <button
+                                key={rb.id}
+                                type="button"
+                                className="btn btn--secondary btn--xs"
+                                onClick={() => {
+                                  const res = interactWithPerson(life, rel.id, rb.id);
+                                  if (!res.success) {
+                                    setRelationFeedback({
+                                      text:
+                                        rb.id === 'support' && supportCost > 0
+                                          ? `可用现金不足以经济资助（需 ${formatMoney(supportCost, currency)}），可先选免费的问候、照料或沟通。`
+                                          : res.reason || '互动失败',
+                                      ok: false,
+                                    });
+                                    return;
+                                  }
+                                  if (onUpdateLife) {
+                                    onUpdateLife(res.state);
+                                  } else {
+                                    onInteractPerson(rel.id, rb.id);
+                                  }
+                                  const updatedRel = res.state.relations.find((r) => r.id === rel.id);
+                                  setRelationFeedback({
+                                    text: `💚 已与${ROLE_LABELS[rel.role]} ${rel.name}完成「${rb.label}」，亲近度升至 ${Math.round(updatedRel?.affinity ?? rel.affinity)}，压力舒缓！`,
+                                    ok: true,
+                                  });
+                                  setExpandedRelationId(null);
+                                }}
+                              >
+                                {rb.id === 'support' ? `${rb.label}(${formatMoney(supportCost, currency)})` : rb.label}
+                              </button>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
