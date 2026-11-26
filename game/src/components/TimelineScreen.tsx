@@ -63,6 +63,7 @@ interface TimelineScreenProps {
   onReturnHome: () => void;
   onOpenLanguage?: () => void;
   onOpenDynasty?: () => void;
+  onOpenActivities?: (tab?: 'career' | 'romance' | 'assets' | 'leisure' | 'risk' | 'online') => void;
 }
 
 const SPEEDS: PlaybackSpeed[] = [1, 2, 4, 8, 16];
@@ -211,6 +212,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   onReturnHome,
   onOpenLanguage,
   onOpenDynasty,
+  onOpenActivities,
 }) => {
   const { t, meta, tCountry } = useI18n();
   const [activeTab, setActiveTab] = useState<StoryTab>('story');
@@ -1112,6 +1114,27 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           </div>
 
           <div className="dock-cluster">
+            {onOpenActivities && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  style={{ fontWeight: 700 }}
+                  onClick={() => onOpenActivities('career')}
+                  title="打开模拟人生主动行动大厅（创业/婚恋/房车/消遣）"
+                >
+                  ⚡ 生活大厅
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={() => onOpenActivities('online')}
+                  title="打开异步大世界联机（跨服相亲/好友串门/全球榜）"
+                >
+                  🌐 大世界
+                </button>
+              </>
+            )}
             {currentFocusDef && (
               <button
                 type="button"

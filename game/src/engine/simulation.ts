@@ -48,6 +48,8 @@ import {
   pickInitialCareerTrack,
 } from './traits';
 import { clamp, normalCDF, uid } from './math';
+import { settleActivitiesAnnualTick } from './lifeActivities';
+import type { WorldMarketPulse } from '../types/game';
 
 const CHRONIC_CATALOG: {
   id: ChronicConditionId;
@@ -135,6 +137,24 @@ function cloneState(state: LifeState): LifeState {
     unlivedBranches: state.unlivedBranches.map((b) => ({ ...b })),
     peers: state.peers.map((p) => ({ ...p, milestones: [...p.milestones] })),
     logs: state.logs.map((l) => ({ ...l })),
+    activities: state.activities
+      ? {
+          ...state.activities,
+          vitality: { ...state.activities.vitality },
+          businesses: state.activities.businesses.map((b) => ({ ...b })),
+          properties: state.activities.properties.map((p) => ({ ...p })),
+          vehicles: state.activities.vehicles.map((v) => ({ ...v })),
+          portfolio: { ...state.activities.portfolio },
+          partner: state.activities.partner ? { ...state.activities.partner } : null,
+          childInvestments: Object.fromEntries(
+            Object.entries(state.activities.childInvestments).map(([k, v]) => [
+              k,
+              { ...v, programs: [...v.programs] },
+            ])
+          ),
+          publishedMatchIds: [...(state.activities.publishedMatchIds ?? [])],
+        }
+      : undefined,
   };
 }
 
@@ -1219,7 +1239,10 @@ export function generateUnlivedBranches(state: LifeState): UnlivedBranch[] {
 /**
  * Advance simulation by 1 year. Pure/immutable with respect to input state.
  */
-export function advanceYear(prevState: LifeState): YearStepResult {
+export function advanceYear(
+  prevState: LifeState,
+  worldMarket?: WorldMarketPulse | null
+): YearStepResult {
   if (!prevState.alive) {
     return { state: prevState, died: true, newLogs: [] };
   }
@@ -1247,6 +1270,9 @@ export function advanceYear(prevState: LifeState): YearStepResult {
 
   // 3. Annual finances (Engel's law + detailed cashflow)
   settleFinances(state, eraCountry);
+
+  // 3.5 Sims-style Life Activities settlement (Businesses, Real Estate, Vehicles, Portfolio, Stress/Fatigue)
+  settleActivitiesAnnualTick(state, newLogs, worldMarket);
 
   // 4. First-order attribute relaxation & knowledge rank decay
   relaxAttributes(state, eraCountry);

@@ -205,7 +205,12 @@ export function calculateDetailedEstateBreakdown(
   life: LifeState,
   chosenChildId?: string
 ): EstateBreakdown {
-  const grossAssets = Math.max(0, life.money + life.investments);
+  const act = life.activities;
+  const portfolioAssets = act
+    ? act.portfolio.bankDeposit + act.portfolio.indexFund + act.portfolio.growthStocks
+    : 0;
+  const vehicleAssets = act ? act.vehicles.reduce((sum, v) => sum + v.currentValue, 0) : 0;
+  const grossAssets = Math.max(0, life.money + life.investments + portfolioAssets + vehicleAssets);
   const debt = Math.max(0, life.debt);
   const netEstate = Math.max(0, grossAssets - debt);
 

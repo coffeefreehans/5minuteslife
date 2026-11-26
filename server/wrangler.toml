@@ -1,0 +1,8 @@
+name = "5minuteslife-world-api"
+main = "src/index.ts"
+compatibility_date = "2025-05-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "5minuteslife_world"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"

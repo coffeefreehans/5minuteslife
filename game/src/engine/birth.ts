@@ -42,6 +42,7 @@ import {
   withSeededRandom,
 } from './math';
 import { calculateDetailedEstateBreakdown } from './inheritance';
+import { createInitialActivities } from './lifeActivities';
 
 const MONARCHY_IDS = new Set([
   'GBR', 'SAU', 'JPN', 'NOR', 'SWE', 'THA', 'NLD', 'ESP', 'BEL', 'DNK', 'ARE', 'QAT', 'KWT', 'JOR', 'MAR', 'MYS', 'BRN',
@@ -725,6 +726,7 @@ function createNewLifeCore(mode: GameMode, options?: CreateLifeOptions): LifeSta
     gompertzB,
     targetLE,
     alive: true,
+    activities: createInitialActivities(),
   };
 }
 
@@ -843,6 +845,50 @@ export function createHeirLife(
   heirLife.parentId = parentState.id;
   heirLife.dynastyName = parentState.dynastyName;
   heirLife.totem = parentState.totem;
+
+  // Full Intergenerational Legacy: Inherit family businesses, properties & childhood tutoring bonuses!
+  const parentAct = parentState.activities;
+  if (parentAct) {
+    const inheritedBusinesses = parentAct.businesses.map((b) => ({
+      ...b,
+      reputation: Math.min(100, b.reputation + 5),
+    }));
+    const inheritedProperties = parentAct.properties.map((p) => ({
+      ...p,
+      inheritedFrom: parentState.name,
+    }));
+    heirLife.activities = createInitialActivities(inheritedBusinesses, inheritedProperties);
+
+    // Apply childhood tutoring investment bonus to heir's starting talent & knowledge!
+    const childInv = chosenChild?.id ? parentAct.childInvestments[chosenChild.id] : undefined;
+    if (childInv && childInv.talentBonus > 0) {
+      heirLife.talent = clamp(heirLife.talent + childInv.talentBonus, -2.5, 3.0);
+      heirLife.sm = clamp(heirLife.sm + Math.round(childInv.talentBonus * 14), 1, 99);
+      heirLife.logs.push({
+        id: uid('log-tutor-legacy'),
+        age: 0,
+        year: heirLife.birthYear,
+        kind: 'milestone',
+        title: '名门家学与特长传承',
+        text: `先辈生前为你重金投入 $${childInv.totalInvested.toLocaleString()} PPP 培养特长，你的初始学识与天赋显著领先同龄人！`,
+        tag: '代际培育',
+        mood: 'milestone',
+      });
+    }
+
+    if (inheritedBusinesses.length > 0 || inheritedProperties.length > 0) {
+      heirLife.logs.push({
+        id: uid('log-asset-legacy'),
+        age: 0,
+        year: heirLife.birthYear,
+        kind: 'milestone',
+        title: '传家产业与不动产接棒',
+        text: `你直接继承了先辈留下的 ${inheritedBusinesses.length} 家家族企业与 ${inheritedProperties.length} 处传世房产，将在成年后继续执掌家业！`,
+        tag: '家族产业',
+        mood: 'milestone',
+      });
+    }
+  }
 
   return heirLife;
 }

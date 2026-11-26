@@ -1,4 +1,6 @@
 // Shared TypeScript types for "5分钟人生 (5 Minutes Life · 80亿分之1)"
+import type { LifeActivitiesState } from './lifeActivities';
+export * from './lifeActivities';
 
 export type RegionCode = 'hi' | 'ssa' | 'sa' | 'eap' | 'lac' | 'mena' | 'eca';
 
@@ -742,6 +744,9 @@ export interface LifeState {
   totem?: DynastyTotem;
   ancestors: AncestorRecord[];
   inheritedWealth?: number;
+
+  // Phase 3 Sims-style Active Life Hub (Businesses, Properties, Vehicles, Romance, Vitality)
+  activities?: LifeActivitiesState;
 
   // Core 4 attributes (0 - 100)
   hl: number; // Health
