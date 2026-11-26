@@ -15,11 +15,29 @@ const IDENTITY_KEY = '5minlife_online_identity_v1';
 const LOCAL_MATCH_KEY = '5minlife_online_matches_v1';
 const LOCAL_FRIENDS_KEY = '5minlife_online_friends_v1';
 
-// Default API endpoint (empty = graceful local_sim fallback until user deploys server/)
-const DEFAULT_API_BASE =
+// Official unified server URL.
+// - When served from 5minlife.followaigc.com itself: same-origin `/api/*` (zero CORS overhead)
+// - When running inside Android/iOS APK, Capacitor shell, or local preview: connects directly to official https://5minlife.followaigc.com
+const DEFAULT_OFFICIAL_API_BASE = 'https://5minlife.followaigc.com';
+const BUILTIN_API_BASE =
   (typeof import.meta !== 'undefined' &&
     (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_ONLINE_API_URL) ||
   '';
+
+function resolveOfficialApiBase(): string {
+  if (BUILTIN_API_BASE) return BUILTIN_API_BASE.replace(/\/$/, '');
+  if (typeof window !== 'undefined') {
+    const { protocol, hostname } = window.location;
+    // Served directly from the official unified web host -> same-origin /api/*
+    if (
+      (protocol === 'http:' || protocol === 'https:') &&
+      (hostname === '5minlife.followaigc.com' || hostname.endsWith('.5minlife.followaigc.com'))
+    ) {
+      return '';
+    }
+  }
+  return DEFAULT_OFFICIAL_API_BASE;
+}
 
 function generateDynastyCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -31,11 +49,14 @@ function generateDynastyCode(): string {
 }
 
 export function loadOnlineIdentity(): OnlineIdentity {
+  const officialUrl = resolveOfficialApiBase();
   try {
     const raw = localStorage.getItem(IDENTITY_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as OnlineIdentity;
-      if (parsed.playerId && parsed.dynastyCode) return parsed;
+      if (parsed.playerId && parsed.dynastyCode) {
+        return { ...parsed, apiBaseUrl: officialUrl };
+      }
     }
   } catch {
     // ignore storage errors
@@ -44,7 +65,7 @@ export function loadOnlineIdentity(): OnlineIdentity {
     playerId: uid('plr'),
     nickname: `旅人#${Math.floor(1000 + Math.random() * 9000)}`,
     dynastyCode: generateDynastyCode(),
-    apiBaseUrl: DEFAULT_API_BASE,
+    apiBaseUrl: officialUrl,
   };
   saveOnlineIdentity(fresh);
   return fresh;
@@ -63,11 +84,20 @@ async function tryFetchJson<T>(
   path: string,
   init?: RequestInit
 ): Promise<T | null> {
-  if (!apiBaseUrl) return null;
+  // Skip relative /api calls inside capacitor:// or file:// native shell if no official URL was baked in
+  if (
+    !apiBaseUrl &&
+    typeof window !== 'undefined' &&
+    window.location.protocol !== 'http:' &&
+    window.location.protocol !== 'https:'
+  ) {
+    return null;
+  }
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3200);
-    const res = await fetch(`${apiBaseUrl.replace(/\/$/, '')}${path}`, {
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const url = apiBaseUrl ? `${apiBaseUrl.replace(/\/$/, '')}${path}` : path;
+    const res = await fetch(url, {
       ...init,
       headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
       signal: controller.signal,
@@ -201,8 +231,8 @@ export async function fetchGlobalLeaderboard(
   const id = loadOnlineIdentity();
   const selfNetWorth = selfLife ? computeTotalNetWorth(selfLife) : selfDynasty?.vault ?? 0;
 
-  if (id.apiBaseUrl && selfLife) {
-    // Sync own snapshot to cloud leaderboard opportunistically
+  if (selfLife) {
+    // Always sync own snapshot to official unified server opportunistically
     await tryFetchJson(id.apiBaseUrl, '/api/leaderboard/sync', {
       method: 'POST',
       body: JSON.stringify({

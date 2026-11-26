@@ -25,7 +25,6 @@ import {
   removeFriendDynasty,
   saveFriendDynasties,
   saveOnlineIdentity,
-  testCloudConnection,
   uid,
   withdrawMatchListing,
 } from '../engine';
@@ -51,9 +50,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
 }) => {
   const [identity, setIdentity] = useState<OnlineIdentity>(() => loadOnlineIdentity());
   const [nicknameDraft, setNicknameDraft] = useState(() => loadOnlineIdentity().nickname);
-  const [apiDraft, setApiDraft] = useState(() => loadOnlineIdentity().apiBaseUrl);
-  const [showCloudConfig, setShowCloudConfig] = useState(false);
-  const [testingCloud, setTestingCloud] = useState(false);
+  const [showProfileEdit, setShowProfileEdit] = useState(false);
 
   const [market, setMarket] = useState<WorldMarketPulse | null>(worldMarket);
   const [leaderboard, setLeaderboard] = useState<OnlineLeaderboardEntry[]>([]);
@@ -310,33 +307,19 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
     setFeedback({ text: `🎉 成功结交好友家族「${res.friend.dynastyName}」（${res.friend.playerName}）！`, ok: true });
   };
 
-  const handleSaveConfig = async () => {
+  const handleSaveNickname = async () => {
     const next: OnlineIdentity = {
       ...identity,
       nickname: nicknameDraft.trim() || identity.nickname,
-      apiBaseUrl: apiDraft.trim(),
     };
     setIdentity(next);
     saveOnlineIdentity(next);
     await syncOnlineData();
+    setShowProfileEdit(false);
     setFeedback({
-      text: `✅ 联机配置已保存并刷新同步（昵称：${next.nickname} · 代号：${next.dynastyCode}）。`,
+      text: `✅ 玩家昵称已更新为「${next.nickname}」（家族代号：${next.dynastyCode}）。`,
       ok: true,
     });
-  };
-
-  const handleTestCloud = async () => {
-    setTestingCloud(true);
-    const res = await testCloudConnection(apiDraft);
-    setTestingCloud(false);
-    if (res.ok) {
-      setFeedback({
-        text: `🟢 Cloudflare Workers + D1 连接成功（延迟 ${res.latencyMs}ms · 云端已收录 ${res.dynasties} 个家族、${res.matches} 条联姻挂牌）！`,
-        ok: true,
-      });
-    } else {
-      setFeedback({ text: `⚠️ ${res.error}`, ok: false });
-    }
   };
 
   return (
@@ -361,7 +344,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
           <div className="panel-title">
             <span>📡 今日平行世界经济风向（{market.dateKey}）</span>
             <span className="tag tag--pine">
-              {market.source === 'cloud' ? '🟢 云端实时同步' : '🟡 本地大世界镜像'}
+              {market.source === 'cloud' ? '🟢 官方全服在线' : '🟡 本地离线镜像'}
             </span>
           </div>
           <div style={{ fontSize: '0.88rem', fontWeight: 600, marginBottom: 8 }}>「{market.headline}」</div>
@@ -546,7 +529,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
               </button>
             ))}
             <span style={{ fontSize: '0.71rem', color: 'var(--muted)', marginLeft: 4 }}>
-              {leaderboardSource === 'cloud' ? '☁️ D1 实时' : '本地模拟'}
+              {leaderboardSource === 'cloud' ? '🟢 官方全服' : '🟡 离线镜像'}
             </span>
           </div>
         </div>
@@ -581,50 +564,27 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
           ))}
         </div>
 
-        {/* Collapsible Cloud API Config */}
-        <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed var(--rule)' }}>
-          <button
-            type="button"
-            className="btn btn--ghost btn--xs"
-            style={{ padding: '2px 0', color: 'var(--muted)' }}
-            onClick={() => setShowCloudConfig((v) => !v)}
-          >
-            {showCloudConfig
-              ? '收起游客身份与云联机配置 ▴'
-              : `⚙️ 联机身份 (${identity.nickname} · ${identity.dynastyCode}) 与云端配置 ▾`}
-          </button>
-          {showCloudConfig && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
-                <input
-                  type="text"
-                  value={nicknameDraft}
-                  onChange={(e) => setNicknameDraft(e.target.value)}
-                  placeholder="自定义昵称"
-                  style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--rule)', background: 'var(--paper)', color: 'var(--ink)', fontSize: '0.8rem' }}
-                />
-                <input
-                  type="text"
-                  value={apiDraft}
-                  onChange={(e) => setApiDraft(e.target.value)}
-                  placeholder="Cloudflare Workers API URL（留空为本地模拟）"
-                  style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--rule)', background: 'var(--paper)', color: 'var(--ink)', fontSize: '0.8rem' }}
-                />
-              </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn--pine btn--xs" onClick={handleSaveConfig}>
-                  保存并立即同步
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--secondary btn--xs"
-                  disabled={testingCloud}
-                  onClick={handleTestCloud}
-                >
-                  {testingCloud ? '检测中...' : '🔌 测试云端连通性'}
-                </button>
-              </div>
+        {/* Clean Player Nickname Bar (No developer server URL box exposed to players!) */}
+        <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed var(--rule)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
+            我的联机名片：<strong>{identity.nickname}</strong>（家族代号 <code>{identity.dynastyCode}</code>）
+          </span>
+          {showProfileEdit ? (
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input
+                type="text"
+                value={nicknameDraft}
+                onChange={(e) => setNicknameDraft(e.target.value)}
+                placeholder="输入新昵称"
+                style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid var(--rule)', background: 'var(--paper)', color: 'var(--ink)', fontSize: '0.78rem', width: 150 }}
+              />
+              <button type="button" className="btn btn--pine btn--xs" onClick={handleSaveNickname}>保存</button>
+              <button type="button" className="btn btn--ghost btn--xs" onClick={() => setShowProfileEdit(false)}>取消</button>
             </div>
+          ) : (
+            <button type="button" className="btn btn--ghost btn--xs" onClick={() => setShowProfileEdit(true)}>
+              ✏️ 修改昵称
+            </button>
           )}
         </div>
       </section>

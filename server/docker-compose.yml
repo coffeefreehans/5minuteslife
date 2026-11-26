@@ -1,0 +1,14 @@
+services:
+  5minuteslife:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    container_name: 5minuteslife-official
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    volumes:
+      - ./data:/app/server/data
+    environment:
+      - PORT=8787
+      - DATA_DIR=/app/server/data
