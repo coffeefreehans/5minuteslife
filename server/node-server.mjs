@@ -64,14 +64,32 @@ function loadDb() {
 }
 
 function normalizeShortCode(raw) {
-  const clean = String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  const clean = String(raw || '').trim().toUpperCase().replace(/^DY-/, '').replace(/[^A-Z0-9]/g, '');
   if (!clean) return '';
-  if (clean.startsWith('DY-')) return clean.slice(0, 12);
-  if (/^[A-Z0-9]{6}$/.test(clean)) return `DY-${clean}`;
-  return clean.slice(0, 16);
+  return clean.slice(0, 8);
 }
 
-let db = loadDb();
+function migrateDbCodes(rawDb) {
+  const nextLeaderboard = {};
+  for (const [k, v] of Object.entries(rawDb.leaderboard || {})) {
+    const code = normalizeShortCode(v?.dynastyCode || k);
+    if (!code) continue;
+    nextLeaderboard[code] = { ...v, dynastyCode: code };
+  }
+  const nextCards = {};
+  for (const [k, v] of Object.entries(rawDb.cards || {})) {
+    const code = normalizeShortCode(v?.dynastyCode || k);
+    if (!code) continue;
+    nextCards[code] = { ...v, dynastyCode: code };
+  }
+  const nextMatches = (rawDb.matches || []).map((m) => ({
+    ...m,
+    dynastyCode: normalizeShortCode(m.dynastyCode) || m.dynastyCode,
+  }));
+  return { leaderboard: nextLeaderboard, matches: nextMatches, cards: nextCards };
+}
+
+let db = migrateDbCodes(loadDb());
 
 function saveDb() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -193,7 +211,10 @@ const server = http.createServer(async (req, res) => {
       if (!b.dynastyCode || !b.playerId) {
         return sendJson(res, { ok: false, error: 'Missing dynastyCode or playerId' }, 400);
       }
-      const code = String(b.dynastyCode).slice(0, 32);
+      const code = normalizeShortCode(b.dynastyCode);
+      if (!code) {
+        return sendJson(res, { ok: false, error: 'Invalid dynastyCode' }, 400);
+      }
       const prev = db.leaderboard[code];
       db.leaderboard[code] = {
         dynastyCode: code,
@@ -235,7 +256,7 @@ const server = http.createServer(async (req, res) => {
         personality: String(b.personality || '家教良好').slice(0, 24),
         familyQuintile: Math.max(1, Math.min(5, Number(b.familyQuintile) || 3)),
         dynastyName: String(b.dynastyName || '无名世家').slice(0, 48),
-        dynastyCode: String(b.dynastyCode).slice(0, 32),
+        dynastyCode: normalizeShortCode(b.dynastyCode) || String(b.dynastyCode).slice(0, 8),
         countryName: String(b.countryName || '未知').slice(0, 32),
         countryFlag: String(b.countryFlag || '🌍').slice(0, 8),
         talentScore: Math.max(1, Math.min(100, Number(b.talentScore) || 75)),
@@ -253,7 +274,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, { ok: true });
     }
 
-    // 4. Short Dynasty Share Cards (e.g. DY-8K4M2P)
+    // 4. Short Dynasty Share Cards (e.g. 8K4M2P)
     if (pathname === '/api/cards' && req.method === 'POST') {
       const b = await readJsonBody(req);
       const code = normalizeShortCode(b.dynastyCode);

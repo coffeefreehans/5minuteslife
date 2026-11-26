@@ -41,7 +41,7 @@ function resolveOfficialApiBase(): string {
 
 function generateDynastyCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = 'DY-';
+  let out = '';
   for (let i = 0; i < 6; i++) {
     out += chars[Math.floor(Math.random() * chars.length)];
   }
@@ -55,7 +55,12 @@ export function loadOnlineIdentity(): OnlineIdentity {
     if (raw) {
       const parsed = JSON.parse(raw) as OnlineIdentity;
       if (parsed.playerId && parsed.dynastyCode) {
-        return { ...parsed, apiBaseUrl: officialUrl };
+        const cleanCode = normalizeShortDynastyCode(parsed.dynastyCode) || generateDynastyCode();
+        const migrated: OnlineIdentity = { ...parsed, dynastyCode: cleanCode, apiBaseUrl: officialUrl };
+        if (cleanCode !== parsed.dynastyCode) {
+          saveOnlineIdentity(migrated);
+        }
+        return migrated;
       }
     }
   } catch {
@@ -157,7 +162,7 @@ export async function fetchWorldMarketPulse(): Promise<WorldMarketPulse> {
 // ============================================================================
 const SIM_LEADERBOARD_SEED: Omit<OnlineLeaderboardEntry, 'rank'>[] = [
   {
-    dynastyCode: 'DY-LN8899',
+    dynastyCode: 'LN8899',
     dynastyName: '林氏商贸世家',
     playerName: '江南听雨',
     countryFlag: '🇨🇳',
@@ -168,7 +173,7 @@ const SIM_LEADERBOARD_SEED: Omit<OnlineLeaderboardEntry, 'rank'>[] = [
     prestige: 920,
   },
   {
-    dynastyCode: 'DY-SG4021',
+    dynastyCode: 'SG4021',
     dynastyName: 'Tan Holdings Dynasty',
     playerName: 'Merlion_88',
     countryFlag: '🇸🇬',
@@ -179,7 +184,7 @@ const SIM_LEADERBOARD_SEED: Omit<OnlineLeaderboardEntry, 'rank'>[] = [
     prestige: 840,
   },
   {
-    dynastyCode: 'DY-JP7712',
+    dynastyCode: 'JP7712',
     dynastyName: '高桥百年工坊',
     playerName: 'KyotoCraft',
     countryFlag: '🇯🇵',
@@ -190,7 +195,7 @@ const SIM_LEADERBOARD_SEED: Omit<OnlineLeaderboardEntry, 'rank'>[] = [
     prestige: 880,
   },
   {
-    dynastyCode: 'DY-US3305',
+    dynastyCode: 'US3305',
     dynastyName: 'Vance Tech Ventures',
     playerName: 'SiliconFounder',
     countryFlag: '🇺🇸',
@@ -201,7 +206,7 @@ const SIM_LEADERBOARD_SEED: Omit<OnlineLeaderboardEntry, 'rank'>[] = [
     prestige: 790,
   },
   {
-    dynastyCode: 'DY-FR1920',
+    dynastyCode: 'FR1920',
     dynastyName: 'Maison Laurent',
     playerName: 'ParisAtelier',
     countryFlag: '🇫🇷',
@@ -212,7 +217,7 @@ const SIM_LEADERBOARD_SEED: Omit<OnlineLeaderboardEntry, 'rank'>[] = [
     prestige: 730,
   },
   {
-    dynastyCode: 'DY-DE5501',
+    dynastyCode: 'DE5501',
     dynastyName: 'Weber Precision',
     playerName: 'MunichEng',
     countryFlag: '🇩🇪',
@@ -301,7 +306,7 @@ const SIM_ONLINE_MATCHES: OnlineMatchListing[] = [
     personality: '温柔体贴',
     familyQuintile: 5,
     dynastyName: '林氏商贸世家',
-    dynastyCode: 'DY-LN8899',
+    dynastyCode: 'LN8899',
     countryName: '中国',
     countryFlag: '🇨🇳',
     talentScore: 88,
@@ -317,7 +322,7 @@ const SIM_ONLINE_MATCHES: OnlineMatchListing[] = [
     personality: '沉稳可靠',
     familyQuintile: 4,
     dynastyName: '高桥百年工坊',
-    dynastyCode: 'DY-JP7712',
+    dynastyCode: 'JP7712',
     countryName: '日本',
     countryFlag: '🇯🇵',
     talentScore: 84,
@@ -333,7 +338,7 @@ const SIM_ONLINE_MATCHES: OnlineMatchListing[] = [
     personality: '浪漫文艺',
     familyQuintile: 5,
     dynastyName: 'Maison Laurent',
-    dynastyCode: 'DY-FR1920',
+    dynastyCode: 'FR1920',
     countryName: '法国',
     countryFlag: '🇫🇷',
     talentScore: 85,
@@ -349,7 +354,7 @@ const SIM_ONLINE_MATCHES: OnlineMatchListing[] = [
     personality: '野心勃勃',
     familyQuintile: 5,
     dynastyName: 'Tan Holdings Dynasty',
-    dynastyCode: 'DY-SG4021',
+    dynastyCode: 'SG4021',
     countryName: '新加坡',
     countryFlag: '🇸🇬',
     talentScore: 91,
@@ -423,7 +428,7 @@ export async function publishChildToMatchPool(
 // ============================================================================
 const DEFAULT_FRIENDS: OnlineFriendDynasty[] = [
   {
-    dynastyCode: 'DY-LN8899',
+    dynastyCode: 'LN8899',
     dynastyName: '林氏商贸世家',
     playerName: '江南听雨',
     countryName: '中国',
@@ -435,7 +440,7 @@ const DEFAULT_FRIENDS: OnlineFriendDynasty[] = [
     friendshipScore: 65,
   },
   {
-    dynastyCode: 'DY-JP7712',
+    dynastyCode: 'JP7712',
     dynastyName: '高桥百年工坊',
     playerName: 'KyotoCraft',
     countryName: '日本',
@@ -453,7 +458,19 @@ export function loadFriendDynasties(): OnlineFriendDynasty[] {
     const raw = localStorage.getItem(LOCAL_FRIENDS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as OnlineFriendDynasty[];
-      if (parsed.length > 0) return parsed;
+      if (parsed.length > 0) {
+        let changed = false;
+        const normalized = parsed.map((f) => {
+          const clean = normalizeShortDynastyCode(f.dynastyCode);
+          if (clean && clean !== f.dynastyCode) {
+            changed = true;
+            return { ...f, dynastyCode: clean };
+          }
+          return f;
+        });
+        if (changed) saveFriendDynasties(normalized);
+        return normalized;
+      }
     }
   } catch {
     // ignore
@@ -537,11 +554,9 @@ function decodeUtf8Base64(b64: string): string {
 }
 
 export function normalizeShortDynastyCode(raw: string): string {
-  const clean = raw.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  const clean = raw.trim().toUpperCase().replace(/^DY-/, '').replace(/[^A-Z0-9]/g, '');
   if (!clean) return '';
-  if (clean.startsWith('DY-')) return clean.slice(0, 12);
-  if (/^[A-Z0-9]{6}$/.test(clean)) return `DY-${clean}`;
-  return clean.slice(0, 16);
+  return clean.slice(0, 8);
 }
 
 export async function publishDynastyShareCode(
@@ -564,7 +579,7 @@ export async function publishDynastyShareCode(
     }),
   });
   return {
-    code: res?.code || id.dynastyCode,
+    code: normalizeShortDynastyCode(res?.code || id.dynastyCode) || id.dynastyCode,
     online: Boolean(res?.ok),
   };
 }
@@ -574,19 +589,19 @@ export async function importDynastyShareCode(
 ): Promise<{ ok: boolean; friend?: OnlineFriendDynasty; error?: string }> {
   const trimmed = rawInput.trim();
   if (!trimmed) {
-    return { ok: false, error: '请输入好友的家族码（如 DY-8GDD52 或直接输 6 位码）。' };
+    return { ok: false, error: '请输入好友的 6 位家族码（如 8GDD52）。' };
   }
   // Backwards compatibility for legacy offline 5ML-... cards
   if (trimmed.startsWith('5ML-')) {
     return importDynastyShareCard(trimmed);
   }
   const code = normalizeShortDynastyCode(trimmed);
-  if (!/^DY-[A-Z0-9]{4,8}$/.test(code)) {
-    return { ok: false, error: '家族码格式不对（应为 DY-XXXXXX 或直接输入 6 位字母数字）。' };
+  if (!/^[A-Z0-9]{4,8}$/.test(code)) {
+    return { ok: false, error: '家族码格式不对（应为 6 位字母数字，如 8GDD52）。' };
   }
   const selfId = loadOnlineIdentity();
   if (code === selfId.dynastyCode) {
-    return { ok: false, error: '不能添加自己的家族码哦，请让好友把他的家族码发给你！' };
+    return { ok: false, error: '不能添加自己的家族码哦，请让好友把他的 6 位家族码发给你！' };
   }
   const res = await tryFetchJson<{ ok: boolean; card?: Omit<OnlineFriendDynasty, 'friendshipScore'>; error?: string }>(
     selfId.apiBaseUrl,
@@ -599,7 +614,7 @@ export async function importDynastyShareCode(
     };
   }
   const friend: OnlineFriendDynasty = {
-    dynastyCode: res.card.dynastyCode || code,
+    dynastyCode: normalizeShortDynastyCode(res.card.dynastyCode || code) || code,
     dynastyName: res.card.dynastyName || '远方世家',
     playerName: res.card.playerName || '神秘旅人',
     countryName: res.card.countryName || '未知国度',
