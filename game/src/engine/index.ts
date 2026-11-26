@@ -12,4 +12,6 @@ export * from './storage';
 export * from './dynasty';
 export * from './inheritance';
 export * from './lifeActivities';
+export * from './financeAndDynasty';
+export * from './specialPaths';
 export * from './onlineWorld';

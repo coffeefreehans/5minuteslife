@@ -23,7 +23,6 @@ import {
   getAvailableChildPrograms,
   getBusinessStartupCost,
   getChildProgramCost,
-  getEraNominalPpp,
   getLeisureCost,
   getMacroEconomyForYear,
   getPartnerActionCost,
@@ -41,11 +40,13 @@ import {
   sellVehicle,
   startBusiness,
   togglePropertyRent,
-  tradePortfolio,
   VEHICLE_CATALOG,
   type ActivityActionResult,
 } from '../engine';
 import { useI18n } from '../i18n';
+import { FinanceMarketSection } from './FinanceMarketSection';
+import { CollateralSiblingsPanel, HeirloomsPanel } from './DynastyAssetsSection';
+import { SpecialPathsSection } from './SpecialPathsSection';
 
 export type LifeSubTab = 'career' | 'assets' | 'social';
 
@@ -98,7 +99,6 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
   const act = useMemo(() => ensureActivities(life), [life]);
   const vit = act.vitality;
   const macro = useMemo(() => getMacroEconomyForYear(life.country, life.year), [life.country, life.year]);
-  const eraNominalPpp = useMemo(() => getEraNominalPpp(life), [life.country, life.year]);
   const jobListings = useMemo(() => generateJobListings(life), [life.year, life.age, life.sm]);
   const livingChildren = useMemo(
     () => (life.relations ?? []).filter((r) => r.role === 'child' && r.alive),
@@ -235,6 +235,13 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
             </section>
           ) : (
             <>
+              <SpecialPathsSection
+                life={life}
+                currency={currency}
+                formatMoney={formatMoney}
+                onAction={handleAction}
+              />
+
               <section className="paper-card panel-card">
                 <div className="panel-title">
                   <span>{t('lifeHub.workTitle', { job: life.occupation })}</span>
@@ -487,45 +494,21 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
             )}
           </section>
 
-          {/* Securities Portfolio (16+) */}
-          <section className="paper-card panel-card">
-            <div className="panel-title">
-              <span>{t('lifeHub.portfolioTitle', { year: life.year })}</span>
-            </div>
-            {life.age < 16 ? (
-              <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>{t('lifeHub.minorPortfolio')}</div>
-            ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
-              {(
-                [
-                  { key: 'bankDeposit', label: t('lifeHub.portDeposit'), desc: t('lifeHub.portDepositDesc') },
-                  { key: 'indexFund', label: t('lifeHub.portIndex'), desc: t('lifeHub.portIndexDesc') },
-                  { key: 'growthStocks', label: t('lifeHub.portGrowth'), desc: t('lifeHub.portGrowthDesc') },
-                ] as const
-              ).map((item) => {
-                const val = act.portfolio[item.key];
-                const unit = Math.max(50, Math.round(eraNominalPpp * 0.25));
-                return (
-                  <div key={item.key} className="cashflow-box">
-                    <div style={{ fontWeight: 700, fontSize: '0.83rem' }}>{item.label}</div>
-                    <div style={{ fontSize: '0.71rem', color: 'var(--muted)' }}>{item.desc}</div>
-                    <div className="finance-val" style={{ fontSize: '0.92rem', color: 'var(--pine)', margin: '6px 0' }}>
-                      {t('lifeHub.holding', { amount: formatMoney(val, currency) })}
-                    </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button type="button" className="btn btn--pine btn--xs" onClick={() => handleAction(tradePortfolio(life, item.key, unit, fmt))}>
-                        {t('lifeHub.btnBuyUnit', { amount: formatMoney(unit, currency) })}
-                      </button>
-                      <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(tradePortfolio(life, item.key, -val, fmt))}>
-                        {t('lifeHub.btnRedeem')}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            )}
-          </section>
+          {/* Deepened Era Financial Market (7 Assets + Sparklines + 2x-5x Leverage/Short + Bank Loans) */}
+          <FinanceMarketSection
+            life={life}
+            currency={currency}
+            formatMoney={formatMoney}
+            onAction={handleAction}
+          />
+
+          {/* Dynasty Heirlooms Showcase & Auction Shop */}
+          <HeirloomsPanel
+            life={life}
+            currency={currency}
+            formatMoney={formatMoney}
+            onAction={handleAction}
+          />
 
           {life.age >= 16 && (
             <section className="paper-card panel-card">
@@ -565,6 +548,13 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
       {/* ================= SUB-TAB 3: ROMANCE, FAMILY & LIFESTYLE ================= */}
       {subTab === 'social' && (
         <>
+          <CollateralSiblingsPanel
+            life={life}
+            currency={currency}
+            formatMoney={formatMoney}
+            onAction={handleAction}
+          />
+
           {/* Romance & Partner (16+) */}
           {life.age >= 16 && (
             <section className="paper-card panel-card">

@@ -161,8 +161,11 @@ export interface EstateBreakdown {
   childrenShares: ChildInheritanceShare[];
   chosenChildShare: ChildInheritanceShare | null;
 
-  // 5. Non-monetary Inheritance
+  // 5. Non-monetary Inheritance (Direct Dynasty Asset Transfer!)
   housingInherited?: string;
+  inheritedPropertiesCount: number;
+  inheritedBusinessesCount: number;
+  inheritedHeirloomsCount: number;
   inheritedQ: WealthQuintile;
   qShiftReason?: string;
 }
@@ -329,10 +332,19 @@ export function calculateDetailedEstateBreakdown(
 ): EstateBreakdown {
   const act = life.activities;
   const portfolioAssets = act
-    ? act.portfolio.bankDeposit + act.portfolio.indexFund + act.portfolio.growthStocks
+    ? (act.portfolio.bankDeposit || 0) +
+      (act.portfolio.bonds || 0) +
+      (act.portfolio.gold || 0) +
+      (act.portfolio.indexFund || 0) +
+      (act.portfolio.growthStocks || 0) +
+      (act.portfolio.cryptoTech || 0) +
+      (act.portfolio.reits || 0)
+    : 0;
+  const leveragedEquity = act
+    ? (act.leveragedPositions ?? []).reduce((sum, p) => sum + Math.max(0, p.currentValue), 0)
     : 0;
   const vehicleAssets = act ? act.vehicles.reduce((sum, v) => sum + v.currentValue, 0) : 0;
-  const grossAssets = Math.max(0, life.money + life.investments + portfolioAssets + vehicleAssets);
+  const grossAssets = Math.max(0, life.money + life.investments + portfolioAssets + leveragedEquity + vehicleAssets);
   const debt = Math.max(0, life.debt);
   const netEstate = Math.max(0, grossAssets - debt);
 
@@ -482,6 +494,9 @@ export function calculateDetailedEstateBreakdown(
     childrenShares,
     chosenChildShare,
     housingInherited,
+    inheritedPropertiesCount: act?.properties.length ?? 0,
+    inheritedBusinessesCount: act?.businesses.length ?? 0,
+    inheritedHeirloomsCount: act?.heirlooms?.length ?? 0,
     inheritedQ,
     qShiftReason,
   };

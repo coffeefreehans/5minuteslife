@@ -23,6 +23,13 @@ import { CAREER_TRACKS } from '../data/traitsAndCareers';
 import { getEffectiveNominalPpp, getMacroEconomyForYear } from './era';
 import { evaluateGrain } from './grain';
 import { clamp, uid } from './math';
+import {
+  getHeirloomsTotalValue,
+  getLeveragedEquityTotal,
+  getPortfolioTotalValue,
+  settleDeepFinanceAndDynastyTick,
+} from './financeAndDynasty';
+import { settleSpecialPathAnnualTick } from './specialPaths';
 
 export type MoneyFormatter = (usdPpp: number) => string;
 const defaultFmt: MoneyFormatter = (n) => `$${Math.round(n).toLocaleString()}`;
@@ -748,8 +755,12 @@ export function createInitialActivities(
     vehicles: [],
     portfolio: {
       bankDeposit: 0,
+      bonds: 0,
+      gold: 0,
       indexFund: 0,
       growthStocks: 0,
+      cryptoTech: 0,
+      reits: 0,
     },
     partner: null,
     childInvestments: {},
@@ -758,6 +769,18 @@ export function createInitialActivities(
     yearlyCounters: {},
     publishedMatchIds: [],
     jointVentureIncome: 0,
+    leveragedPositions: [],
+    loans: [],
+    heirlooms: [],
+    collateralRelatives: [],
+    specialPath: {
+      activePath: null,
+      rank: 0,
+      fame: 0,
+      heat: 0,
+      achievements: [],
+      totalPrisonYears: 0,
+    },
   };
 }
 
@@ -779,8 +802,37 @@ export function ensureActivities(state: LifeState): LifeActivitiesState {
   if (!act.businesses) act.businesses = [];
   if (!act.properties) act.properties = [];
   if (!act.vehicles) act.vehicles = [];
-  if (!act.portfolio) act.portfolio = { bankDeposit: 0, indexFund: 0, growthStocks: 0 };
+  if (!act.portfolio) {
+    act.portfolio = {
+      bankDeposit: 0,
+      bonds: 0,
+      gold: 0,
+      indexFund: 0,
+      growthStocks: 0,
+      cryptoTech: 0,
+      reits: 0,
+    };
+  } else {
+    if (act.portfolio.bonds === undefined) act.portfolio.bonds = 0;
+    if (act.portfolio.gold === undefined) act.portfolio.gold = 0;
+    if (act.portfolio.cryptoTech === undefined) act.portfolio.cryptoTech = 0;
+    if (act.portfolio.reits === undefined) act.portfolio.reits = 0;
+  }
   if (!act.childInvestments) act.childInvestments = {};
+  if (!act.leveragedPositions) act.leveragedPositions = [];
+  if (!act.loans) act.loans = [];
+  if (!act.heirlooms) act.heirlooms = [];
+  if (!act.collateralRelatives) act.collateralRelatives = [];
+  if (!act.specialPath) {
+    act.specialPath = {
+      activePath: null,
+      rank: 0,
+      fame: 0,
+      heat: 0,
+      achievements: [],
+      totalPrisonYears: 0,
+    };
+  }
 
   // Sync existing spouse from passive life events if partner is not yet populated
   if (!act.partner && state.family.married && state.family.spouseName) {
@@ -836,6 +888,21 @@ function shallowCloneWithActivities(state: LifeState): LifeState {
       jointVentures: act.jointVentures
         ? Object.fromEntries(Object.entries(act.jointVentures).map(([k, v]) => [k, { ...v }]))
         : {},
+      market: act.market
+        ? {
+            ...act.market,
+            quotes: Object.fromEntries(
+              Object.entries(act.market.quotes).map(([k, q]) => [k, { ...q, history: [...q.history] }])
+            ) as NonNullable<typeof act.market>['quotes'],
+          }
+        : undefined,
+      leveragedPositions: (act.leveragedPositions ?? []).map((p) => ({ ...p })),
+      loans: (act.loans ?? []).map((l) => ({ ...l })),
+      heirlooms: (act.heirlooms ?? []).map((h) => ({ ...h })),
+      collateralRelatives: (act.collateralRelatives ?? []).map((r) => ({ ...r })),
+      specialPath: act.specialPath
+        ? { ...act.specialPath, achievements: [...act.specialPath.achievements] }
+        : undefined,
     },
   };
 }
@@ -969,13 +1036,13 @@ function checkBurnoutLockout(state: LifeState): string | null {
 export function computeTotalNetWorth(state: LifeState): number {
   const act = state.activities;
   const liquid = state.money + state.investments;
-  const portfolioVal = act
-    ? act.portfolio.bankDeposit + act.portfolio.indexFund + act.portfolio.growthStocks
-    : 0;
+  const portfolioVal = act ? getPortfolioTotalValue(act.portfolio) : 0;
+  const levVal = act ? getLeveragedEquityTotal(act.leveragedPositions) : 0;
+  const heirloomVal = act ? getHeirloomsTotalValue(act.heirlooms) : 0;
   const propVal = act ? act.properties.reduce((s, p) => s + p.currentValue, 0) : 0;
   const vehVal = act ? act.vehicles.reduce((s, v) => s + v.currentValue, 0) : 0;
   const bizVal = act ? act.businesses.reduce((s, b) => s + b.valuation, 0) : 0;
-  return Math.round(liquid + portfolioVal + propVal + vehVal + bizVal - state.debt);
+  return Math.round(liquid + portfolioVal + levVal + heirloomVal + propVal + vehVal + bizVal - state.debt);
 }
 
 // ============================================================================
@@ -1204,6 +1271,10 @@ export function settleActivitiesAnnualTick(
   if (jvAnnualTotal > 0) {
     state.money += jvAnnualTotal;
   }
+
+  // 8. Deepened Finance (7-asset market, leveraged longs/shorts, loans), Heirlooms, Collateral Siblings & Special Paths
+  settleDeepFinanceAndDynastyTick(state, newLogs, worldMarket);
+  settleSpecialPathAnnualTick(state, newLogs);
 }
 
 // ============================================================================
@@ -2192,12 +2263,13 @@ export function tradePortfolio(
     return { state, ok: false, message: '未满 16 岁暂无法开立个人证券理财账户。', mood: 'neutral' };
   }
   const port = next.activities!.portfolio;
+  const curVal = port[bucket] ?? 0;
   if (deltaAmount > 0) {
     if (next.money < deltaAmount) {
       return { state, ok: false, message: `可用现金不足（需 ${fmt(deltaAmount)}）。`, mood: 'hardship' };
     }
     next.money -= deltaAmount;
-    port[bucket] += deltaAmount;
+    port[bucket] = curVal + deltaAmount;
     return {
       state: next,
       ok: true,
@@ -2205,11 +2277,11 @@ export function tradePortfolio(
       mood: 'joy',
     };
   }
-  const withdraw = Math.min(port[bucket], Math.abs(deltaAmount));
+  const withdraw = Math.min(curVal, Math.abs(deltaAmount));
   if (withdraw <= 0) {
     return { state, ok: false, message: '该账户当前无可赎回份额。', mood: 'neutral' };
   }
-  port[bucket] -= withdraw;
+  port[bucket] = curVal - withdraw;
   next.money += withdraw;
   return {
     state: next,

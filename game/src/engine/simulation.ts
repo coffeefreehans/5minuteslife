@@ -51,6 +51,8 @@ import {
 } from './traits';
 import { clamp, normalCDF, uid } from './math';
 import { settleActivitiesAnnualTick } from './lifeActivities';
+import { generateFinanceOrDynastyDecision } from './financeAndDynasty';
+import { generateSpecialPathDecision } from './specialPaths';
 import type { WorldMarketPulse } from '../types/game';
 
 const CHRONIC_CATALOG: {
@@ -161,6 +163,27 @@ function cloneState(state: LifeState): LifeState {
                 Object.entries(state.activities.jointVentures).map(([k, v]) => [k, { ...v }])
               )
             : {},
+          market: state.activities.market
+            ? {
+                ...state.activities.market,
+                quotes: Object.fromEntries(
+                  Object.entries(state.activities.market.quotes).map(([k, q]) => [
+                    k,
+                    { ...q, history: [...q.history] },
+                  ])
+                ) as NonNullable<typeof state.activities.market>['quotes'],
+              }
+            : undefined,
+          leveragedPositions: (state.activities.leveragedPositions ?? []).map((p) => ({ ...p })),
+          loans: (state.activities.loans ?? []).map((l) => ({ ...l })),
+          heirlooms: (state.activities.heirlooms ?? []).map((h) => ({ ...h })),
+          collateralRelatives: (state.activities.collateralRelatives ?? []).map((r) => ({ ...r })),
+          specialPath: state.activities.specialPath
+            ? {
+                ...state.activities.specialPath,
+                achievements: [...state.activities.specialPath.achievements],
+              }
+            : undefined,
         }
       : undefined,
   };
@@ -1420,9 +1443,13 @@ export function advanceYear(
     };
   }
 
-  // 10. Interactive decision check (~42% chance per year from age 6+)
+  // 10. Interactive decision check (graded Finance/Collateral/SpecialPath events take priority, then regular ~42%)
   let pendingDecision: DecisionDef | undefined;
-  if (state.age >= 6 && Math.random() < 0.42) {
+  if (state.age >= 16) {
+    pendingDecision =
+      generateFinanceOrDynastyDecision(state) ?? generateSpecialPathDecision(state);
+  }
+  if (!pendingDecision && state.age >= 6 && Math.random() < 0.42) {
     pendingDecision = pickYearlyDecision(state);
   }
 

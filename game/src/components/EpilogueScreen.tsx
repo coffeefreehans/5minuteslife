@@ -650,6 +650,15 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
                 🏡 承袭私有房产：{estateBreakdown.housingInherited}
               </span>
             )}
+            {(estateBreakdown.inheritedBusinessesCount > 0 ||
+              estateBreakdown.inheritedPropertiesCount > 0 ||
+              estateBreakdown.inheritedHeirloomsCount > 0) && (
+              <span className="tag tag--honey" style={{ fontSize: '0.72rem' }}>
+                🏛️ 实物资产直传接棒人：企业 {estateBreakdown.inheritedBusinessesCount} 家 · 房产{' '}
+                {estateBreakdown.inheritedPropertiesCount} 处 · 传家宝{' '}
+                {estateBreakdown.inheritedHeirloomsCount} 件
+              </span>
+            )}
             {estateBreakdown.qShiftReason && (
               <span className="tag tag--honey" style={{ fontSize: '0.72rem' }}>
                 阶层跃迁：Q{life.q} → Q{estateBreakdown.inheritedQ}

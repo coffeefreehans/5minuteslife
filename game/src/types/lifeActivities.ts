@@ -80,9 +80,103 @@ export interface OwnedVehicle {
 }
 
 export interface FinancialPortfolio {
-  bankDeposit: number;   // Safe 3.2% annual interest
-  indexFund: number;     // Balanced 6-10% with world market drift
-  growthStocks: number;  // High volatility synced with WorldMarketPulse
+  bankDeposit: number;   // Safe annual interest tracking macro rates
+  bonds?: number;        // Sovereign / treasury bonds (defensive)
+  gold?: number;         // Inflation hedge / crisis safe haven
+  indexFund: number;     // Balanced market index
+  growthStocks: number;  // High volatility equities
+  cryptoTech?: number;   // Frontier tech / digital assets (ultra high volatility)
+  reits?: number;        // Real estate investment trusts (rental dividend + property cycle)
+}
+
+export type MarketAssetKey =
+  | 'bonds'
+  | 'gold'
+  | 'indexFund'
+  | 'growthStocks'
+  | 'cryptoTech'
+  | 'reits';
+
+export interface MarketQuote {
+  price: number;        // Base-100 index price
+  lastReturn: number;   // Last annual % return (e.g. 0.14 = +14%)
+  history: number[];    // Last up to 10 annual prices for sparkline
+}
+
+export interface MarketState {
+  year: number;
+  cycleLabel: string;
+  cycleTone: 'boom' | 'normal' | 'recession' | 'bubble' | 'crisis';
+  quotes: Record<MarketAssetKey, MarketQuote>;
+}
+
+export interface LeveragedPosition {
+  id: string;
+  asset: MarketAssetKey;
+  side: 'long' | 'short';
+  leverage: 2 | 3 | 5;
+  margin: number;        // Initial cash margin posted
+  entryPrice: number;    // Entry index price
+  currentValue: number;  // Current mark-to-market equity
+  openedYear: number;
+}
+
+export interface BankLoan {
+  id: string;
+  kind: 'credit' | 'mortgage_equity';
+  principal: number;
+  annualRate: number;
+  collateralPropertyId?: string;
+  collateralName?: string;
+  missedPayments: number;
+  startedYear: number;
+}
+
+export type HeirloomCategory = 'painting' | 'book' | 'watch' | 'jade' | 'jewelry' | 'wine';
+
+export interface OwnedHeirloom {
+  id: string;
+  name: string;
+  icon: string;
+  category: HeirloomCategory;
+  purchaseYear: number;
+  purchasePrice: number;
+  currentValue: number;
+  generationsHeld: number;
+  prestigeBonus: number;
+  originOwner: string;
+  story: string;
+}
+
+export interface CollateralRelative {
+  id: string;
+  name: string;
+  sex: Gender;
+  age: number;
+  relationLabel: string; // e.g. 兄长 / 妹妹 / 同宗堂兄 / 义妹
+  affinity: number;      // 0-100
+  alive: boolean;
+  wealth: number;
+  inheritedAmount: number;
+  occupation: string;
+  businessName?: string;
+  status: 'thriving' | 'stable' | 'struggling' | 'bankrupt';
+  jointVentureInvested?: number;
+  lentToThem?: number;
+  lastEventYear?: number;
+}
+
+export type SpecialPathId = 'politics' | 'celebrity' | 'academia' | 'underground';
+
+export interface SpecialPathState {
+  activePath: SpecialPathId | null;
+  rank: number;            // 0 = none, 1..5
+  fame: number;            // 0..100 public fame / influence
+  heat: number;            // 0..100 legal/audit investigation heat
+  achievements: string[];  // Unlocked major titles (e.g. 诺贝尔奖得主, 国家领袖)
+  washedClean?: boolean;
+  totalPrisonYears: number;
+  lastActionYear?: number;
 }
 
 // ============================================================================
@@ -227,4 +321,11 @@ export interface LifeActivitiesState {
   publishedMatchIds?: string[];
   jointVentureIncome?: number;
   jointVentures?: Record<string, JointVentureRecord>;
+  // Deepened Finance, Dynasty Heirlooms, Collateral Siblings & Special Life Paths
+  market?: MarketState;
+  leveragedPositions?: LeveragedPosition[];
+  loans?: BankLoan[];
+  heirlooms?: OwnedHeirloom[];
+  collateralRelatives?: CollateralRelative[];
+  specialPath?: SpecialPathState;
 }

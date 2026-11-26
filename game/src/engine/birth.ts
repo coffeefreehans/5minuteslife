@@ -1058,12 +1058,15 @@ export function createHeirLife(
   heirLife.yearSnapshots = backfilledSnapshots;
 
   // Replace age-0 newborn log with a crisp succession chronicle at heirAge / takeoverYear!
+  const resolvedDistMode = estateBreakdown.distributionMode;
   const modeLabel =
-    distributionMode === 'affinity'
+    resolvedDistMode === 'affinity'
       ? '按亲近值分配'
-      : distributionMode === 'sole_heir'
+      : resolvedDistMode === 'sole_heir'
         ? '遗嘱独承'
-        : '法定均分';
+        : resolvedDistMode === 'custom'
+          ? '自定义份额遗嘱'
+          : '法定均分';
   heirLife.logs = [
     {
       id: uid('log-succession'),
@@ -1077,52 +1080,113 @@ export function createHeirLife(
     },
   ];
 
-  // Full Intergenerational Legacy: Inherit family businesses, properties & childhood tutoring bonuses!
+  // Full Intergenerational Legacy: Inherit family businesses, properties, heirlooms & living collateral siblings!
   const parentAct = parentState.activities;
-  if (parentAct) {
-    const inheritedBusinesses = parentAct.businesses.map((b) => ({
-      ...b,
-      reputation: Math.min(100, b.reputation + 5),
-    }));
-    const inheritedProperties = parentAct.properties.map((p) => ({
-      ...p,
-      inheritedFrom: parentState.name,
-    }));
-    heirLife.activities = createInitialActivities(inheritedBusinesses, inheritedProperties);
-    if (inheritedProperties.length > 0) {
-      heirLife.flags.ownsHome = true;
-      heirLife.family.housingLabel = inheritedProperties[0].name;
-    }
+  const inheritedBusinesses = (parentAct?.businesses ?? []).map((b) => ({
+    ...b,
+    reputation: Math.min(100, b.reputation + 5),
+  }));
+  const inheritedProperties = (parentAct?.properties ?? []).map((p) => ({
+    ...p,
+    inheritedFrom: parentState.name,
+  }));
+  const inheritedHeirlooms = (parentAct?.heirlooms ?? []).map((h) => ({
+    ...h,
+    generationsHeld: (h.generationsHeld || 1) + 1,
+    currentValue: Math.round(h.currentValue * 1.12), // Generational provenance premium!
+  }));
 
-    // Apply childhood tutoring investment bonus to heir's starting talent & knowledge!
-    const childInv = chosenChild?.id ? parentAct.childInvestments[chosenChild.id] : undefined;
-    if (childInv && childInv.talentBonus > 0) {
-      heirLife.talent = clamp(heirLife.talent + childInv.talentBonus, -2.5, 3.0);
-      heirLife.sm = clamp(heirLife.sm + Math.round(childInv.talentBonus * 14), 1, 99);
-      heirLife.logs.push({
-        id: uid('log-tutor-legacy'),
-        age: heirAge,
-        year: takeoverYear,
-        kind: 'milestone',
-        title: '名门家学与特长传承',
-        text: `先辈生前为你投入 $${childInv.totalInvested.toLocaleString()} PPP 培养特长，你的学识与天赋显著领先同龄人！`,
-        tag: '代际培育',
-        mood: 'milestone',
-      });
-    }
+  heirLife.activities = createInitialActivities(inheritedBusinesses, inheritedProperties);
+  heirLife.activities.heirlooms = inheritedHeirlooms;
 
-    if (inheritedBusinesses.length > 0 || inheritedProperties.length > 0) {
-      heirLife.logs.push({
-        id: uid('log-asset-legacy'),
-        age: heirAge,
-        year: takeoverYear,
-        kind: 'milestone',
-        title: '传家产业与不动产接棒',
-        text: `你直接接掌先辈留下的 ${inheritedBusinesses.length} 家家族企业与 ${inheritedProperties.length} 处传世房产，可立即继续经营扩张！`,
-        tag: '家族产业',
-        mood: 'milestone',
-      });
-    }
+  // Populate Living Collateral Siblings carrying their EXACT distributed estate shares into the next generation!
+  const collateralRelatives = estateBreakdown.childrenShares
+    .filter((s) => s.childId !== chosenCandidate?.id)
+    .map((s) => {
+      const cand = allCandidates.find((c) => c.id === s.childId);
+      const isOlder = s.age > heirAge;
+      const relationLabel =
+        cand?.relationType === 'nephew'
+          ? '同宗堂兄'
+          : cand?.relationType === 'adoptive'
+            ? '家族义妹'
+            : s.sex === 'M'
+              ? isOlder
+                ? '兄长'
+                : '胞弟'
+              : isOlder
+                ? '长姐'
+                : '胞妹';
+      const baseWealth = s.amount + Math.round(eraNominalPpp * 0.6);
+      return {
+        id: s.childId,
+        name: s.name,
+        sex: s.sex,
+        age: s.age,
+        relationLabel,
+        affinity: clamp(Math.round(((chosenCandidate?.affinity ?? 75) + s.affinity) / 2), 45, 92),
+        alive: true,
+        wealth: baseWealth,
+        inheritedAmount: s.amount,
+        occupation: s.occupation || '独立从业者',
+        status: (baseWealth >= eraNominalPpp * 4 ? 'thriving' : 'stable') as
+          | 'thriving'
+          | 'stable'
+          | 'struggling'
+          | 'bankrupt',
+      };
+    });
+  heirLife.activities.collateralRelatives = collateralRelatives;
+
+  if (inheritedProperties.length > 0) {
+    heirLife.flags.ownsHome = true;
+    heirLife.family.housingLabel = inheritedProperties[0].name;
+  }
+
+  // Apply childhood tutoring investment bonus to heir's starting talent & knowledge!
+  const childInv = chosenChild?.id && parentAct ? parentAct.childInvestments[chosenChild.id] : undefined;
+  if (childInv && childInv.talentBonus > 0) {
+    heirLife.talent = clamp(heirLife.talent + childInv.talentBonus, -2.5, 3.0);
+    heirLife.sm = clamp(heirLife.sm + Math.round(childInv.talentBonus * 14), 1, 99);
+    heirLife.logs.push({
+      id: uid('log-tutor-legacy'),
+      age: heirAge,
+      year: takeoverYear,
+      kind: 'milestone',
+      title: '名门家学与特长传承',
+      text: `先辈生前为你投入 $${childInv.totalInvested.toLocaleString()} PPP 培养特长，你的学识与天赋显著领先同龄人！`,
+      tag: '代际培育',
+      mood: 'milestone',
+    });
+  }
+
+  if (inheritedBusinesses.length > 0 || inheritedProperties.length > 0 || inheritedHeirlooms.length > 0) {
+    heirLife.logs.push({
+      id: uid('log-asset-legacy'),
+      age: heirAge,
+      year: takeoverYear,
+      kind: 'milestone',
+      title: '传家产业、不动产与传家宝直传',
+      text: `你直接接掌先辈留下的 ${inheritedBusinesses.length} 家家族企业、${inheritedProperties.length} 处传世房产与 ${inheritedHeirlooms.length} 件家族传家宝，可立即继续经营与增值！`,
+      tag: '家族资产',
+      mood: 'milestone',
+    });
+  }
+
+  if (collateralRelatives.length > 0) {
+    const sibSummary = collateralRelatives
+      .map((r) => `${r.relationLabel}「${r.name}」(分得 $${r.inheritedAmount.toLocaleString()})`)
+      .join('、');
+    heirLife.logs.push({
+      id: uid('log-collateral-legacy'),
+      age: heirAge,
+      year: takeoverYear,
+      kind: 'milestone',
+      title: '家族旁系各自自立门户',
+      text: `其他手足与宗亲已携带各自遗产份额展开独立人生：${sibSummary}。可在「生活 → 婚恋与家族」随时与他们走动、借贷或合资创业！`,
+      tag: '旁系宗族',
+      mood: 'neutral',
+    });
   }
 
   return heirLife;
