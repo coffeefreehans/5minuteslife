@@ -1983,7 +1983,7 @@ button:disabled {
   }
 }
 
-/* Narrow tablet / mobile (<= 840px): stack 2-page book spread & 2-col journal cleanly */
+/* Narrow tablet / mobile (<= 840px): show Story Journal Page FIRST so tabs & gameplay are immediately visible */
 @media (max-width: 840px) {
   .journal-spread {
     grid-template-columns: 1fr;
@@ -1997,8 +1997,29 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 
+  .journal-main-page {
+    order: -1;
+  }
+
   .journal-sidebar {
     position: static;
+  }
+
+  .story-tabs {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .story-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .story-tab {
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 }
 
