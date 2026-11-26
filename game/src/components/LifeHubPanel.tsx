@@ -14,15 +14,16 @@ import {
   BUSINESS_TEMPLATES,
   buyProperty,
   buyVehicle,
-  CHILD_PROGRAMS,
   doLeisureActivity,
   doRiskActivity,
   ensureActivities,
   fetchOnlineMatchPool,
   generateDatingCandidates,
   generateJobListings,
+  getAvailableChildPrograms,
   getBusinessStartupCost,
   getChildProgramCost,
+  getChildStageLabel,
   getEraNominalPpp,
   getLeisureCost,
   getMacroEconomyForYear,
@@ -660,13 +661,18 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {livingChildren.map((child) => {
                   const inv = act.childInvestments[child.id];
+                  const stageLabel = getChildStageLabel(child.age);
+                  const availablePrograms = getAvailableChildPrograms(life, child);
                   return (
                     <div key={child.id} className="cashflow-box">
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
-                        <div>
-                          <strong>{child.name} ({child.age}岁)</strong>
-                          <span className="tag tag--pine" style={{ marginLeft: 6 }}>亲近 {child.affinity}</span>
-                          {inv && <span className="tag tag--honey" style={{ marginLeft: 6 }}>天赋 +{Math.round(inv.talentBonus * 100)}%</span>}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <strong>
+                            {child.name}（{child.sex === 'M' ? '👦 儿子' : '👧 女儿'} · {child.age}岁）
+                          </strong>
+                          <span className="tag">{stageLabel}</span>
+                          <span className="tag tag--pine">亲近 {child.affinity}</span>
+                          {inv && <span className="tag tag--honey">天赋 +{Math.round(inv.talentBonus * 100)}%</span>}
                         </div>
                         {child.age >= 18 && (
                           <button type="button" className="btn btn--primary btn--xs" onClick={() => handlePublishChild(child.id)}>
@@ -675,10 +681,16 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                         )}
                       </div>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {CHILD_PROGRAMS.map((p) => {
+                        {availablePrograms.map((p) => {
                           const cost = getChildProgramCost(life, p.id);
                           return (
-                            <button key={p.id} type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(investInChild(life, child.id, p.id, fmt))}>
+                            <button
+                              key={p.id}
+                              type="button"
+                              className="btn btn--secondary btn--xs"
+                              title={p.desc}
+                              onClick={() => handleAction(investInChild(life, child.id, p.id, fmt))}
+                            >
                               {p.icon} {p.label} ({fmt(cost)})
                             </button>
                           );

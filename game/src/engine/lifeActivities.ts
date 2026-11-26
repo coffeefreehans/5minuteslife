@@ -40,7 +40,7 @@ function scaleMinUsd(state: LifeState, base2024Min: number): number {
 
 export function getChildProgramCost(
   state: LifeState,
-  programId: (typeof CHILD_PROGRAMS)[number]['id']
+  programId: string
 ): number {
   const prog = CHILD_PROGRAMS.find((p) => p.id === programId);
   if (!prog) return 0;
@@ -278,48 +278,435 @@ export const VEHICLE_CATALOG: Record<
   },
 };
 
-export const CHILD_PROGRAMS = [
+export interface ChildProgramDef {
+  id: string;
+  label: string;
+  icon: string;
+  desc: string;
+  minAge: number;
+  maxAge: number;
+  sex?: Gender;               // Optional gender-tailored option ('M' or 'F')
+  minYear?: number;           // Optional earliest historical year (e.g. coding >= 1995)
+  maxYear?: number;           // Optional latest historical year (e.g. vintage crafts < 1995)
+  requiresBusiness?: boolean; // Unlocks when parent owns at least 1 business
+  costMult: number;
+  minCost: number;
+  affinityGain: number;
+  talentGain: number;
+}
+
+export const CHILD_PROGRAMS: ChildProgramDef[] = [
+  // ===== 0 - 3 岁：婴幼儿期 =====
+  {
+    id: 'infant_nutrition',
+    label: '优质营养辅食与保健',
+    icon: '🍼',
+    desc: '打牢免疫与体魄底子，让宝宝少生病、发育更健壮。',
+    minAge: 0,
+    maxAge: 3,
+    costMult: 0.07,
+    minCost: 260,
+    affinityGain: 8,
+    talentGain: 0.1,
+  },
+  {
+    id: 'infant_reading',
+    label: '亲子绘本与语言早教',
+    icon: '🧸',
+    desc: '每天坚持亲子阅读与互动陪伴，启迪早期语言与认知。',
+    minAge: 0,
+    maxAge: 3,
+    costMult: 0.06,
+    minCost: 220,
+    affinityGain: 11,
+    talentGain: 0.12,
+  },
+  {
+    id: 'infant_nurse',
+    label: '儿科随诊与专业育婴',
+    icon: '🩺',
+    desc: '定期生长发育评估与科学照料，呵护平安度过婴幼期。',
+    minAge: 0,
+    maxAge: 3,
+    costMult: 0.11,
+    minCost: 480,
+    affinityGain: 7,
+    talentGain: 0.1,
+  },
+  {
+    id: 'infant_rhythm_f',
+    label: '音乐律动与感知启蒙',
+    icon: '🎵',
+    desc: '培养女儿敏锐的乐感、柔韧度与温和情绪表达。',
+    minAge: 1,
+    maxAge: 4,
+    sex: 'F',
+    costMult: 0.08,
+    minCost: 300,
+    affinityGain: 9,
+    talentGain: 0.11,
+  },
+  {
+    id: 'infant_motor_m',
+    label: '感统攀爬与大运动训练',
+    icon: '🤸',
+    desc: '锻炼儿子的平衡协调力、胆量与旺盛体能。',
+    minAge: 1,
+    maxAge: 4,
+    sex: 'M',
+    costMult: 0.08,
+    minCost: 300,
+    affinityGain: 9,
+    talentGain: 0.11,
+  },
+
+  // ===== 4 - 6 岁：学前启蒙期 =====
+  {
+    id: 'preschool_bilingual',
+    label: '优质示范 / 双语幼儿园',
+    icon: '🏫',
+    desc: '在黄金启蒙期提供更好的集体环境、表达与社交起点。',
+    minAge: 4,
+    maxAge: 6,
+    costMult: 0.13,
+    minCost: 580,
+    affinityGain: 7,
+    talentGain: 0.16,
+  },
+  {
+    id: 'kids_dance_f',
+    label: '少儿芭蕾 / 民族舞启蒙',
+    icon: '🩰',
+    desc: '从小塑造女儿挺拔仪态、节奏感与舞台自信。',
+    minAge: 4,
+    maxAge: 11,
+    sex: 'F',
+    costMult: 0.1,
+    minCost: 420,
+    affinityGain: 10,
+    talentGain: 0.13,
+  },
+  {
+    id: 'kids_martial_m',
+    label: '少儿武术 / 搏击强体班',
+    icon: '🥋',
+    desc: '磨炼儿子坚毅意志、自律习惯与强健体魄。',
+    minAge: 4,
+    maxAge: 11,
+    sex: 'M',
+    costMult: 0.1,
+    minCost: 420,
+    affinityGain: 10,
+    talentGain: 0.13,
+  },
+  {
+    id: 'kids_art',
+    label: '水彩绘画与手作美育',
+    icon: '🎨',
+    desc: '保护想象力与专注力，培养细腻的审美眼光。',
+    minAge: 4,
+    maxAge: 10,
+    costMult: 0.09,
+    minCost: 380,
+    affinityGain: 9,
+    talentGain: 0.12,
+  },
+  {
+    id: 'kids_nature',
+    label: '自然博物与户外探索营',
+    icon: '🏕️',
+    desc: '走出教室拥抱山野，培养好奇心与阳光开朗的性格。',
+    minAge: 4,
+    maxAge: 12,
+    costMult: 0.09,
+    minCost: 360,
+    affinityGain: 11,
+    talentGain: 0.11,
+  },
+
+  // ===== 7 - 15 岁：小学与初中成长期 =====
   {
     id: 'tutoring',
-    label: '名师学科辅导',
+    label: '名师数理语文培优',
     icon: '📖',
-    desc: '系统夯实数理语文基础，大幅提升子女未来学识起点。',
+    desc: '系统夯实核心学科基础，大幅提升学业竞争力与学识上限。',
+    minAge: 7,
+    maxAge: 15,
     costMult: 0.12,
     minCost: 600,
     affinityGain: 6,
     talentGain: 0.18,
   },
   {
-    id: 'arts',
-    label: '琴棋书画与艺术启蒙',
-    icon: '🎨',
-    desc: '培养审美与气质，增加未来社交魅力与幸福感。',
-    costMult: 0.14,
-    minCost: 700,
+    id: 'music_instrument_f',
+    label: '乐器专修（钢琴 / 古筝 / 小提琴）',
+    icon: '🎻',
+    desc: '深耕一门高雅艺术特长，让女儿受益终身的涵养与底气。',
+    minAge: 7,
+    maxAge: 16,
+    sex: 'F',
+    costMult: 0.15,
+    minCost: 750,
     affinityGain: 9,
-    talentGain: 0.14,
+    talentGain: 0.16,
   },
   {
-    id: 'sports',
-    label: '体能私教与击剑/游泳',
-    icon: '🏊',
-    desc: '强健体魄，提升子女健康底子与抗压能力。',
-    costMult: 0.11,
-    minCost: 550,
+    id: 'sports_team_m',
+    label: '球类 / 游泳 / 击剑私教',
+    icon: '⚽',
+    desc: '锤炼儿子团队领导力、体格抗压与赛场竞争意识。',
+    minAge: 7,
+    maxAge: 16,
+    sex: 'M',
+    costMult: 0.14,
+    minCost: 680,
+    affinityGain: 10,
+    talentGain: 0.15,
+  },
+  {
+    id: 'language_debate',
+    label: '外语口语与演讲辩论',
+    icon: '🗣️',
+    desc: '强化逻辑表达、外语沟通与公共演讲胆魄。',
+    minAge: 7,
+    maxAge: 17,
+    costMult: 0.12,
+    minCost: 580,
     affinityGain: 8,
-    talentGain: 0.12,
+    talentGain: 0.17,
   },
   {
     id: 'coding',
-    label: '少儿编程与商业思维营',
+    label: '少儿编程与 AI 创客营',
     icon: '🤖',
-    desc: '提前接轨数字时代，显著增强未来科技/创业天赋。',
+    desc: '提前接轨数字与智能时代，极大增强科技与创业天赋。',
+    minAge: 7,
+    maxAge: 17,
+    minYear: 1995,
     costMult: 0.16,
     minCost: 850,
-    affinityGain: 7,
+    affinityGain: 8,
     talentGain: 0.22,
   },
-] as const;
+  {
+    id: 'vintage_mechanics',
+    label: '航模无线电与机械手工营',
+    icon: '🔧',
+    desc: '动手拆装收音机与航模，培养扎实工程思维与工艺天赋。',
+    minAge: 7,
+    maxAge: 17,
+    maxYear: 1994,
+    costMult: 0.12,
+    minCost: 520,
+    affinityGain: 9,
+    talentGain: 0.19,
+  },
+
+  // ===== 13 - 17 岁：青春与升学冲刺期 =====
+  {
+    id: 'exam_sprint',
+    label: '重点升学冲刺名师一对一',
+    icon: '🏆',
+    desc: '关键升学节点全力托举，显著提升考入顶尖名校概率。',
+    minAge: 13,
+    maxAge: 17,
+    costMult: 0.18,
+    minCost: 950,
+    affinityGain: 5,
+    talentGain: 0.24,
+  },
+  {
+    id: 'teen_etiquette_f',
+    label: '美学修养与社交礼仪课',
+    icon: '👗',
+    desc: '助力青春期女儿建立独立审美、从容仪态与人际自信。',
+    minAge: 13,
+    maxAge: 18,
+    sex: 'F',
+    costMult: 0.13,
+    minCost: 650,
+    affinityGain: 11,
+    talentGain: 0.15,
+  },
+  {
+    id: 'teen_leadership_m',
+    label: '体能塑形与青年领袖营',
+    icon: '🏋️',
+    desc: '助力青春期儿子锻炼担当、组织协调力与格局胸怀。',
+    minAge: 13,
+    maxAge: 18,
+    sex: 'M',
+    costMult: 0.13,
+    minCost: 650,
+    affinityGain: 11,
+    talentGain: 0.15,
+  },
+  {
+    id: 'global_study_tour',
+    label: '国际游学与名校夏令营',
+    icon: '✈️',
+    desc: '远赴海外名校访学交流，大幅拓宽视野与全球人脉。',
+    minAge: 13,
+    maxAge: 19,
+    minYear: 1980,
+    costMult: 0.24,
+    minCost: 1600,
+    affinityGain: 13,
+    talentGain: 0.22,
+  },
+  {
+    id: 'domestic_scholar_tour',
+    label: '跨省名城研学与拜访名师',
+    icon: '🚂',
+    desc: '行万里路读万卷书，拜访业内前辈开阔见识与心胸。',
+    minAge: 13,
+    maxAge: 19,
+    maxYear: 1979,
+    costMult: 0.16,
+    minCost: 700,
+    affinityGain: 12,
+    talentGain: 0.18,
+  },
+  {
+    id: 'teen_counseling',
+    label: '青春期深度陪伴与生涯规划',
+    icon: '🧠',
+    desc: '耐心倾听成长烦恼、化解叛逆隔阂，亲近度暴涨！',
+    minAge: 13,
+    maxAge: 19,
+    costMult: 0.08,
+    minCost: 350,
+    affinityGain: 15,
+    talentGain: 0.1,
+  },
+
+  // ===== 18 - 26 岁：大学、深造与初入社会 =====
+  {
+    id: 'overseas_grad',
+    label: '资助名校深造 / 海外留学',
+    icon: '🎓',
+    desc: '重金托举高等学历与国际视野，大幅拔高二代接棒天赋！',
+    minAge: 18,
+    maxAge: 26,
+    costMult: 0.42,
+    minCost: 3200,
+    affinityGain: 13,
+    talentGain: 0.28,
+  },
+  {
+    id: 'career_mentor',
+    label: '人脉引荐实习 / 考公考证辅导',
+    icon: '💼',
+    desc: '动用积累的人脉与资源，助其稳稳踏上高起点职业赛道。',
+    minAge: 18,
+    maxAge: 26,
+    costMult: 0.18,
+    minCost: 1100,
+    affinityGain: 11,
+    talentGain: 0.18,
+  },
+  {
+    id: 'first_car_gift',
+    label: '赠予人生第一辆代步座驾',
+    icon: '🚗',
+    desc: '成年独立出行的体面礼物，亲子感情迅速升温！',
+    minAge: 18,
+    maxAge: 28,
+    costMult: 0.35,
+    minCost: 2500,
+    affinityGain: 16,
+    talentGain: 0.08,
+  },
+
+  // ===== 20+ 岁：成家立业、创业与家族接班 =====
+  {
+    id: 'dowry_fund_f',
+    label: '筹备丰厚嫁妆与婚前独立保障',
+    icon: '💍',
+    desc: '为女儿备下体面嫁妆与底气资产，无论婚姻如何皆有退路。',
+    minAge: 20,
+    maxAge: 38,
+    sex: 'F',
+    costMult: 0.55,
+    minCost: 4200,
+    affinityGain: 18,
+    talentGain: 0.14,
+  },
+  {
+    id: 'wedding_home_m',
+    label: '资助儿子婚房首付与成家立业',
+    icon: '🏡',
+    desc: '帮儿子分担成家买房重担，稳固小家庭与宗族凝聚力。',
+    minAge: 20,
+    maxAge: 38,
+    sex: 'M',
+    costMult: 0.6,
+    minCost: 4800,
+    affinityGain: 18,
+    talentGain: 0.14,
+  },
+  {
+    id: 'angel_seed',
+    label: '注入天使创业启动金',
+    icon: '🚀',
+    desc: '支持儿女独立闯荡商海，显著强化其商业决策天赋。',
+    minAge: 22,
+    maxAge: 45,
+    costMult: 0.48,
+    minCost: 3800,
+    affinityGain: 14,
+    talentGain: 0.24,
+  },
+  {
+    id: 'family_biz_heir',
+    label: '带入家族企业担任核心高管',
+    icon: '🏛️',
+    desc: '手把手传授经营心法与人脉，为二代无缝接棒家族产业铺路！',
+    minAge: 20,
+    maxAge: 55,
+    requiresBusiness: true,
+    costMult: 0.12,
+    minCost: 600,
+    affinityGain: 15,
+    talentGain: 0.26,
+  },
+  {
+    id: 'grandchild_support',
+    label: '帮带孙辈与日常家庭贴补',
+    icon: '🍵',
+    desc: '贴心补贴子女小家庭开支、含饴弄孙，晚年亲情倍加笃厚。',
+    minAge: 26,
+    maxAge: 90,
+    costMult: 0.15,
+    minCost: 900,
+    affinityGain: 16,
+    talentGain: 0.08,
+  },
+];
+
+export function getChildStageLabel(age: number): string {
+  if (age <= 3) return '婴幼儿期';
+  if (age <= 6) return '学前启蒙';
+  if (age <= 12) return '小学成长';
+  if (age <= 17) return '青春冲刺';
+  if (age <= 25) return '大学起步';
+  return '成年立业';
+}
+
+export function getAvailableChildPrograms(
+  state: LifeState,
+  child: PersonRelation
+): ChildProgramDef[] {
+  const hasBiz = (state.activities?.businesses?.length ?? 0) > 0;
+  return CHILD_PROGRAMS.filter((p) => {
+    if (child.age < p.minAge || child.age > p.maxAge) return false;
+    if (p.sex && p.sex !== child.sex) return false;
+    if (p.minYear && state.year < p.minYear) return false;
+    if (p.maxYear && state.year > p.maxYear) return false;
+    if (p.requiresBusiness && !hasBiz) return false;
+    return true;
+  });
+}
 
 const PERSONALITIES = [
   '温柔体贴',
@@ -1531,7 +1918,7 @@ export function interactWithPartner(
 export function investInChild(
   state: LifeState,
   childId: string,
-  programId: (typeof CHILD_PROGRAMS)[number]['id'],
+  programId: string,
   fmt: MoneyFormatter = defaultFmt
 ): ActivityActionResult {
   const next = shallowCloneWithActivities(state);
@@ -1541,6 +1928,9 @@ export function investInChild(
 
   const prog = CHILD_PROGRAMS.find((p) => p.id === programId);
   if (!prog) return { state, ok: false, message: '无效的培养项目。', mood: 'neutral' };
+  if (child.age < prog.minAge || child.age > prog.maxAge) {
+    return { state, ok: false, message: `「${prog.label}」适用于 ${prog.minAge}–${prog.maxAge} 岁，当前年龄不匹配。`, mood: 'neutral' };
+  }
 
   const key = `child_${childId}_${programId}`;
   if (getYearlyCount(act, key) >= 1) {
