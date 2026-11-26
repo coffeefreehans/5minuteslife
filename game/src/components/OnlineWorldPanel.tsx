@@ -13,14 +13,14 @@ import type {
 import {
   computeTotalNetWorth,
   ensureActivities,
-  exportDynastyShareCard,
   fetchGlobalLeaderboard,
   fetchOnlineMatchPool,
   fetchWorldMarketPulse,
   getEraNominalPpp,
-  importDynastyShareCard,
+  importDynastyShareCode,
   loadFriendDynasties,
   loadOnlineIdentity,
+  publishDynastyShareCode,
   pursueCandidate,
   removeFriendDynasty,
   saveFriendDynasties,
@@ -60,7 +60,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
   const [matchPool, setMatchPool] = useState<OnlineMatchListing[]>([]);
   const [friends, setFriends] = useState<OnlineFriendDynasty[]>(() => loadFriendDynasties());
   const [importInput, setImportInput] = useState('');
-  const [exportedCard, setExportedCard] = useState('');
+  const [importing, setImporting] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; ok: boolean } | null>(null);
 
   const act = useMemo(() => ensureActivities(life), [life]);
@@ -289,22 +289,32 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
     setFeedback({ text: `已撤销「${name}」在全球跨服相亲角的联姻挂牌。`, ok: true });
   };
 
-  const handleExport = () => {
-    const code = exportDynastyShareCard(life, dynasty);
-    setExportedCard(code);
-    navigator.clipboard?.writeText(code).catch(() => {});
-    setFeedback({ text: '📋 专属家族名片码已生成（并尝试复制），发给好友导入即可互访合资！', ok: true });
+  const handleExport = async () => {
+    const res = await publishDynastyShareCode(life, dynasty);
+    navigator.clipboard?.writeText(res.code).catch(() => {});
+    setFeedback({
+      text: res.online
+        ? `📋 已同步到官方服并复制家族码：${res.code}（好友直接输入这 6 位码即可结交！）`
+        : `📋 已复制你的家族码：${res.code}（当前离线，联网后好友即可凭此码查找到你）`,
+      ok: true,
+    });
   };
 
-  const handleImport = () => {
-    const res = importDynastyShareCard(importInput);
-    if (!res.ok || !res.friend) {
-      setFeedback({ text: res.error || '导入失败，请检查名片码。', ok: false });
-      return;
+  const handleImport = async (codeOverride?: string) => {
+    if (importing) return;
+    setImporting(true);
+    try {
+      const res = await importDynastyShareCode(codeOverride ?? importInput);
+      if (!res.ok || !res.friend) {
+        setFeedback({ text: res.error || '结交失败，请检查家族码。', ok: false });
+        return;
+      }
+      setFriends(loadFriendDynasties());
+      if (!codeOverride) setImportInput('');
+      setFeedback({ text: `🎉 成功结交好友家族「${res.friend.dynastyName}」（${res.friend.playerName}）！`, ok: true });
+    } finally {
+      setImporting(false);
     }
-    setFriends(loadFriendDynasties());
-    setImportInput('');
-    setFeedback({ text: `🎉 成功结交好友家族「${res.friend.dynastyName}」（${res.friend.playerName}）！`, ok: true });
   };
 
   const handleSaveNickname = async () => {
@@ -359,31 +369,39 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
         </section>
       )}
 
-      {/* 2. Friend Dynasties & Offline Share Card */}
+      {/* 2. Friend Dynasties & Short Dynasty Code */}
       <section className="paper-card panel-card">
-        <div className="panel-title">
-          <span>🤝 友邻世家串门、合资与名片码</span>
-          <button type="button" className="btn btn--pine btn--xs" onClick={handleExport}>
-            📤 导出我的名片码
-          </button>
-        </div>
-
-        {exportedCard && (
-          <div className="cashflow-box" style={{ fontSize: '0.72rem', wordBreak: 'break-all', marginBottom: 10 }}>
-            <strong>你的名片码：</strong> {exportedCard}
+        <div className="panel-title" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <span>🤝 友邻世家串门与合资</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>我的家族码</span>
+            <span className="tag" style={{ fontFamily: 'monospace', fontWeight: 700, letterSpacing: '0.06em' }}>
+              {identity.dynastyCode}
+            </span>
+            <button type="button" className="btn btn--pine btn--xs" onClick={handleExport}>
+              📋 复制
+            </button>
           </div>
-        )}
+        </div>
 
         <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
           <input
             type="text"
             value={importInput}
             onChange={(e) => setImportInput(e.target.value)}
-            placeholder="粘贴好友发来的 5ML-... 家族名片码"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleImport();
+            }}
+            placeholder="输入好友家族码（如 DY-8GDD52 或直接输 6 位码）"
             style={{ flex: 1, padding: '6px 10px', borderRadius: 8, border: '1px solid var(--rule)', background: 'var(--paper)', color: 'var(--ink)', fontSize: '0.8rem' }}
           />
-          <button type="button" className="btn btn--secondary btn--sm" onClick={handleImport}>
-            导入结交
+          <button
+            type="button"
+            className="btn btn--secondary btn--sm"
+            disabled={importing}
+            onClick={() => handleImport()}
+          >
+            {importing ? '查找中...' : '结交好友'}
           </button>
         </div>
 
@@ -553,13 +571,25 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
                   ({row.playerName} · {row.generations}代 · 最长寿 {row.longestAge}岁)
                 </span>
               </div>
-              <span className="finance-val" style={{ color: 'var(--pine)' }}>
-                {lbSort === 'generations'
-                  ? `第 ${row.generations} 代`
-                  : lbSort === 'longestAge'
-                    ? `${row.longestAge} 岁`
-                    : formatMoney(row.netWorth, currency)}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="finance-val" style={{ color: 'var(--pine)' }}>
+                  {lbSort === 'generations'
+                    ? `第 ${row.generations} 代`
+                    : lbSort === 'longestAge'
+                      ? `${row.longestAge} 岁`
+                      : formatMoney(row.netWorth, currency)}
+                </span>
+                {!row.isSelf && !friends.some((f) => f.dynastyCode === row.dynastyCode) && leaderboardSource === 'cloud' && (
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--xs"
+                    disabled={importing}
+                    onClick={() => handleImport(row.dynastyCode)}
+                  >
+                    + 结交
+                  </button>
+                )}
+              </div>
             </div>
           ))}
         </div>
@@ -567,7 +597,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
         {/* Clean Player Nickname Bar (No developer server URL box exposed to players!) */}
         <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed var(--rule)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
-            我的联机名片：<strong>{identity.nickname}</strong>（家族代号 <code>{identity.dynastyCode}</code>）
+            我的昵称：<strong>{identity.nickname}</strong> · 家族码 <code>{identity.dynastyCode}</code>
           </span>
           {showProfileEdit ? (
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>

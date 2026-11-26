@@ -232,22 +232,25 @@ export async function fetchGlobalLeaderboard(
   const selfNetWorth = selfLife ? computeTotalNetWorth(selfLife) : selfDynasty?.vault ?? 0;
 
   if (selfLife) {
-    // Always sync own snapshot to official unified server opportunistically
-    await tryFetchJson(id.apiBaseUrl, '/api/leaderboard/sync', {
-      method: 'POST',
-      body: JSON.stringify({
-        playerId: id.playerId,
-        dynastyCode: id.dynastyCode,
-        dynastyName: selfDynasty?.name ?? `${selfLife.name}家族`,
-        playerName: id.nickname,
-        countryFlag: selfLife.country.flag ?? '🌍',
-        generations: selfDynasty?.currentGeneration ?? selfLife.generation ?? 1,
-        netWorth: selfNetWorth,
-        businessesCount: selfLife.activities?.businesses.length ?? 0,
-        longestAge: Math.max(selfLife.age, selfDynasty?.hallOfFame.longestLived?.age ?? selfLife.age),
-        prestige: selfDynasty?.totem.prestige ?? 100,
+    // Always sync own leaderboard + short card snapshot to official unified server opportunistically
+    await Promise.all([
+      tryFetchJson(id.apiBaseUrl, '/api/leaderboard/sync', {
+        method: 'POST',
+        body: JSON.stringify({
+          playerId: id.playerId,
+          dynastyCode: id.dynastyCode,
+          dynastyName: selfDynasty?.name ?? `${selfLife.name}家族`,
+          playerName: id.nickname,
+          countryFlag: selfLife.country.flag ?? '🌍',
+          generations: selfDynasty?.currentGeneration ?? selfLife.generation ?? 1,
+          netWorth: selfNetWorth,
+          businessesCount: selfLife.activities?.businesses.length ?? 0,
+          longestAge: Math.max(selfLife.age, selfDynasty?.hallOfFame.longestLived?.age ?? selfLife.age),
+          prestige: selfDynasty?.totem.prestige ?? 100,
+        }),
       }),
-    });
+      publishDynastyShareCode(selfLife, selfDynasty),
+    ]);
     const cloud = await tryFetchJson<OnlineLeaderboardEntry[]>(id.apiBaseUrl, '/api/leaderboard');
     if (cloud && cloud.length > 0) {
       return {
@@ -531,6 +534,85 @@ function decodeUtf8Base64(b64: string): string {
     bytes[i] = bin.charCodeAt(i);
   }
   return new TextDecoder().decode(bytes);
+}
+
+export function normalizeShortDynastyCode(raw: string): string {
+  const clean = raw.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  if (!clean) return '';
+  if (clean.startsWith('DY-')) return clean.slice(0, 12);
+  if (/^[A-Z0-9]{6}$/.test(clean)) return `DY-${clean}`;
+  return clean.slice(0, 16);
+}
+
+export async function publishDynastyShareCode(
+  life: LifeState,
+  dynasty?: DynastyState | null
+): Promise<{ code: string; online: boolean }> {
+  const id = loadOnlineIdentity();
+  const res = await tryFetchJson<{ ok: boolean; code?: string }>(id.apiBaseUrl, '/api/cards', {
+    method: 'POST',
+    body: JSON.stringify({
+      dynastyCode: id.dynastyCode,
+      dynastyName: dynasty?.name ?? `${life.name}家族`,
+      playerName: id.nickname,
+      countryName: life.country.name,
+      countryFlag: life.country.flag ?? '🌍',
+      generations: dynasty?.currentGeneration ?? life.generation ?? 1,
+      netWorth: computeTotalNetWorth(life),
+      topBusiness: life.activities?.businesses[0]?.name,
+      topProperty: life.activities?.properties[0]?.name,
+    }),
+  });
+  return {
+    code: res?.code || id.dynastyCode,
+    online: Boolean(res?.ok),
+  };
+}
+
+export async function importDynastyShareCode(
+  rawInput: string
+): Promise<{ ok: boolean; friend?: OnlineFriendDynasty; error?: string }> {
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    return { ok: false, error: '请输入好友的家族码（如 DY-8GDD52 或直接输 6 位码）。' };
+  }
+  // Backwards compatibility for legacy offline 5ML-... cards
+  if (trimmed.startsWith('5ML-')) {
+    return importDynastyShareCard(trimmed);
+  }
+  const code = normalizeShortDynastyCode(trimmed);
+  if (!/^DY-[A-Z0-9]{4,8}$/.test(code)) {
+    return { ok: false, error: '家族码格式不对（应为 DY-XXXXXX 或直接输入 6 位字母数字）。' };
+  }
+  const selfId = loadOnlineIdentity();
+  if (code === selfId.dynastyCode) {
+    return { ok: false, error: '不能添加自己的家族码哦，请让好友把他的家族码发给你！' };
+  }
+  const res = await tryFetchJson<{ ok: boolean; card?: Omit<OnlineFriendDynasty, 'friendshipScore'>; error?: string }>(
+    selfId.apiBaseUrl,
+    `/api/cards/${encodeURIComponent(code)}`
+  );
+  if (!res || !res.ok || !res.card) {
+    return {
+      ok: false,
+      error: res?.error || `未在官方服务器找到家族码 ${code}，请确认好友已打开「平行世界」同步。`,
+    };
+  }
+  const friend: OnlineFriendDynasty = {
+    dynastyCode: res.card.dynastyCode || code,
+    dynastyName: res.card.dynastyName || '远方世家',
+    playerName: res.card.playerName || '神秘旅人',
+    countryName: res.card.countryName || '未知国度',
+    countryFlag: res.card.countryFlag || '🌍',
+    generations: Math.max(1, Number(res.card.generations) || 1),
+    netWorth: Number(res.card.netWorth) || 0,
+    topBusiness: res.card.topBusiness,
+    topProperty: res.card.topProperty,
+    friendshipScore: 60,
+  };
+  const list = loadFriendDynasties().filter((f) => f.dynastyCode !== friend.dynastyCode);
+  saveFriendDynasties([friend, ...list]);
+  return { ok: true, friend };
 }
 
 export function exportDynastyShareCard(

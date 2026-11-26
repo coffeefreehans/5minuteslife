@@ -54,12 +54,21 @@ function loadDb() {
       return {
         leaderboard: parsed.leaderboard && typeof parsed.leaderboard === 'object' ? parsed.leaderboard : {},
         matches: Array.isArray(parsed.matches) ? parsed.matches : [],
+        cards: parsed.cards && typeof parsed.cards === 'object' ? parsed.cards : {},
       };
     }
   } catch (err) {
     console.error('[DB] Failed to load existing db, starting fresh:', err.message);
   }
-  return { leaderboard: {}, matches: [] };
+  return { leaderboard: {}, matches: [], cards: {} };
+}
+
+function normalizeShortCode(raw) {
+  const clean = String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  if (!clean) return '';
+  if (clean.startsWith('DY-')) return clean.slice(0, 12);
+  if (/^[A-Z0-9]{6}$/.test(clean)) return `DY-${clean}`;
+  return clean.slice(0, 16);
 }
 
 let db = loadDb();
@@ -242,6 +251,57 @@ const server = http.createServer(async (req, res) => {
       db.matches = db.matches.filter((m) => m.id !== matchId);
       saveDb();
       return sendJson(res, { ok: true });
+    }
+
+    // 4. Short Dynasty Share Cards (e.g. DY-8K4M2P)
+    if (pathname === '/api/cards' && req.method === 'POST') {
+      const b = await readJsonBody(req);
+      const code = normalizeShortCode(b.dynastyCode);
+      if (!code) {
+        return sendJson(res, { ok: false, error: 'Missing dynastyCode' }, 400);
+      }
+      db.cards[code] = {
+        dynastyCode: code,
+        dynastyName: String(b.dynastyName || '无名世家').slice(0, 48),
+        playerName: String(b.playerName || '旅人').slice(0, 32),
+        countryName: String(b.countryName || '未知国度').slice(0, 32),
+        countryFlag: String(b.countryFlag || '🌍').slice(0, 8),
+        generations: Math.max(1, Number(b.generations) || 1),
+        netWorth: Number(b.netWorth) || 0,
+        topBusiness: b.topBusiness ? String(b.topBusiness).slice(0, 48) : undefined,
+        topProperty: b.topProperty ? String(b.topProperty).slice(0, 48) : undefined,
+        updatedAt: Date.now(),
+      };
+      saveDb();
+      return sendJson(res, { ok: true, code });
+    }
+
+    if (pathname.startsWith('/api/cards/') && req.method === 'GET') {
+      const rawCode = decodeURIComponent(pathname.slice('/api/cards/'.length));
+      const code = normalizeShortCode(rawCode);
+      if (!code) {
+        return sendJson(res, { ok: false, error: '无效的名片码' }, 400);
+      }
+      const card = db.cards[code];
+      if (card) {
+        return sendJson(res, { ok: true, card });
+      }
+      const lb = db.leaderboard[code];
+      if (lb) {
+        return sendJson(res, {
+          ok: true,
+          card: {
+            dynastyCode: lb.dynastyCode,
+            dynastyName: lb.dynastyName,
+            playerName: lb.playerName,
+            countryName: '远方国度',
+            countryFlag: lb.countryFlag || '🌍',
+            generations: lb.generations || 1,
+            netWorth: lb.netWorth || 0,
+          },
+        });
+      }
+      return sendJson(res, { ok: false, error: `未找到名片码 ${code}，请确认好友已进入平行世界同步` }, 404);
     }
 
     if (pathname.startsWith('/api/')) {
