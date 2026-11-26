@@ -1,5 +1,6 @@
 import React, { useId, useMemo, useState } from 'react';
 import type { LifeLogEntry, YearSnapshot } from '../../types/game';
+import { useI18n } from '../../i18n';
 
 export interface LifeMapGridProps {
   /** Per-year snapshots captured during simulation */
@@ -52,8 +53,12 @@ export const LifeMapGrid: React.FC<LifeMapGridProps> = ({
   className,
   style,
 }) => {
+  const { t, language } = useI18n();
+  const isZh = language.startsWith('zh');
   const uid = useId().replace(/:/g, '');
-  const [activeAge, setActiveAge] = useState<number | null>(null);
+  const [hoveredAge, setHoveredAge] = useState<number | null>(null);
+  const [pinnedAge, setPinnedAge] = useState<number | null>(null);
+  const activeAge = hoveredAge ?? pinnedAge;
 
   const paletteCss = useMemo(() => {
     const scope = `.fml-lifemap-${uid}`;
@@ -162,7 +167,7 @@ export const LifeMapGrid: React.FC<LifeMapGridProps> = ({
         borderRadius: '16px',
         ...style,
       }}
-      onMouseLeave={() => setActiveAge(null)}
+      onMouseLeave={() => setHoveredAge(null)}
     >
       <style>{paletteCss}</style>
 
@@ -185,7 +190,7 @@ export const LifeMapGrid: React.FC<LifeMapGridProps> = ({
             letterSpacing: '0.02em',
           }}
         >
-          人生百岁手账格
+          {t('timeline.lifeMapTitle')}
           <span
             style={{
               marginLeft: '6px',
@@ -195,7 +200,7 @@ export const LifeMapGrid: React.FC<LifeMapGridProps> = ({
               color: 'var(--lm-muted)',
             }}
           >
-            一枚贴纸 = 1年
+            {t('timelineExtra.atlasOneCell')}
           </span>
         </div>
         <div
@@ -210,14 +215,140 @@ export const LifeMapGrid: React.FC<LifeMapGridProps> = ({
         </div>
       </div>
 
-      {/* 10x10 Hand-Stamped Rounded Journal Tiles */}
+      {/* Tactile Inspection Note Strip — ALWAYS ABOVE THE GRID & STICKY SO IT'S IMMEDIATELY VISIBLE! */}
+      <div
+        aria-live="polite"
+        style={{
+          position: 'sticky',
+          top: '8px',
+          zIndex: 5,
+          marginBottom: compact ? '8px' : '10px',
+          minHeight: compact ? '38px' : '44px',
+          padding: '8px 12px',
+          borderRadius: '10px',
+          background: 'var(--lm-inset)',
+          border: '1px solid var(--lm-rule)',
+          boxShadow: '0 2px 8px rgba(38,35,31,0.06)',
+          fontSize: '12px',
+          lineHeight: 1.45,
+          color: 'var(--lm-ink)',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+        }}
+      >
+        {inspectedInfo ? (
+          <>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '6px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <span style={{ fontWeight: 700 }}>
+                {inspectedInfo.age}{t('timeline.ageSuffix')} · {inspectedInfo.calYear}{t('timeline.yearSuffix')}
+                {inspectedInfo.isStarred && (
+                  <span style={{ color: 'var(--lm-gold)', marginLeft: '5px' }}>★</span>
+                )}
+              </span>
+              <span style={{ fontFamily: 'var(--font-mono, monospace)', color: 'var(--lm-muted)' }}>
+                {inspectedInfo.snap
+                  ? `${t('timeline.happiness')} ${Math.round(inspectedInfo.snap.h)} · ${t('timeline.health')} ${Math.round(inspectedInfo.snap.hl)}`
+                  : inspectedInfo.isLived
+                    ? (isZh ? '既往岁月' : 'Past year')
+                    : (isZh ? '尚未抵达' : 'Not yet reached')}
+              </span>
+            </div>
+            {(inspectedInfo.milestone || inspectedInfo.isLE || inspectedInfo.isFinal) && (
+              <div
+                style={{
+                  marginTop: '2px',
+                  color:
+                    inspectedInfo.isLE && !inspectedInfo.milestone
+                      ? 'var(--lm-terra)'
+                      : 'var(--lm-muted)',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {inspectedInfo.isFinal && (isZh ? '【此生终点】' : '[Final Year] ')}
+                {inspectedInfo.isLE && (isZh ? '【本国预期寿命】' : `[Life Expectancy ${leAge}] `)}
+                {inspectedInfo.milestone ?? ''}
+              </div>
+            )}
+          </>
+        ) : (
+          <div style={{ color: 'var(--lm-muted)' }}>
+            {isZh ? '悬停或点击下方任意年份方格，即刻翻阅那一年的心情底色与记忆' : 'Hover or click any year tile below to inspect your mood and memories'}
+          </div>
+        )}
+      </div>
+
+      {/* Warm Botanical Legend (Compact Bar right above Grid) */}
+      <div
+        style={{
+          marginBottom: '10px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '6px',
+          fontSize: '10.5px',
+          color: 'var(--lm-muted)',
+        }}
+      >
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3.5px' }}>
+          <span>{t('common.statLow')}</span>
+          {['var(--lm-h1)', 'var(--lm-h2)', 'var(--lm-h3)', 'var(--lm-h4)', 'var(--lm-h5)'].map(
+            (token, idx) => (
+              <span
+                key={idx}
+                style={{
+                  width: '9px',
+                  height: '9px',
+                  borderRadius: '3px',
+                  background: token,
+                  display: 'inline-block',
+                }}
+              />
+            )
+          )}
+          <span>{t('common.statHigh')}</span>
+        </span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '9px' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+            <span
+              style={{
+                width: '9px',
+                height: '9px',
+                borderRadius: '3px',
+                border: '1.8px solid var(--lm-terra)',
+                display: 'inline-block',
+              }}
+            />
+            {t('countryStats.le')} {leAge}{t('timeline.ageSuffix')}
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+            <span style={{ color: 'var(--lm-gold)', fontSize: '11px', lineHeight: 1 }}>★</span>
+            {isZh ? '收藏' : 'Starred'}
+          </span>
+        </span>
+      </div>
+
+      {/* 10x10 Hand-Stamped Rounded Journal Tiles (Constrained to fit comfortably in 1 viewport!) */}
       <div
         role="grid"
-        aria-label="10乘10百岁人生方格图"
+        aria-label={t('timeline.lifeMapTitle')}
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(10, minmax(0, 1fr))',
           gap: compact ? '3.5px' : '4.5px',
+          maxWidth: compact ? '360px' : '460px',
+          margin: '0 auto',
         }}
       >
         {Array.from({ length: 100 }, (_, age) => {
@@ -245,22 +376,23 @@ export const LifeMapGrid: React.FC<LifeMapGridProps> = ({
           }
 
           const calYear = snap?.year ?? birthYear + age;
-          const ariaParts = [`${age}岁（${calYear}年）`];
-          if (isLived && snap) ariaParts.push(`幸福度 ${Math.round(snap.h)}`);
-          if (isLE) ariaParts.push('本国预期寿命');
-          if (isStarred) ariaParts.push('已收藏');
+          const ariaParts = [`${age}${t('timeline.ageSuffix')} (${calYear})`];
+          if (isLived && snap) ariaParts.push(`${t('timeline.happiness')} ${Math.round(snap.h)}`);
+          if (isLE) ariaParts.push(t('countryStats.le'));
+          if (isStarred) ariaParts.push('★');
 
           return (
             <button
               key={age}
               type="button"
               role="gridcell"
-              aria-label={ariaParts.join('，')}
-              onMouseEnter={() => setActiveAge(age)}
-              onFocus={() => setActiveAge(age)}
-              onBlur={() => setActiveAge((prev) => (prev === age ? null : prev))}
+              aria-label={ariaParts.join(', ')}
+              onMouseEnter={() => setHoveredAge(age)}
+              onFocus={() => setHoveredAge(age)}
+              onBlur={() => setHoveredAge((prev) => (prev === age ? null : prev))}
               onClick={() => {
-                setActiveAge(age);
+                setPinnedAge(age);
+                setHoveredAge(age);
                 if (onSelectAge) onSelectAge(age);
               }}
               style={{
@@ -274,7 +406,7 @@ export const LifeMapGrid: React.FC<LifeMapGridProps> = ({
                 boxShadow,
                 cursor: 'pointer',
                 transition: 'transform 130ms ease, box-shadow 130ms ease',
-                transform: isFocused ? 'scale(1.14)' : undefined,
+                transform: isFocused ? 'scale(1.12)' : undefined,
                 zIndex: isFocused ? 2 : isCurrent ? 1 : 0,
                 display: 'flex',
                 alignItems: 'center',
@@ -315,126 +447,6 @@ export const LifeMapGrid: React.FC<LifeMapGridProps> = ({
             </button>
           );
         })}
-      </div>
-
-      {/* Tactile Inspection Note Strip */}
-      <div
-        aria-live="polite"
-        style={{
-          marginTop: compact ? '8px' : '10px',
-          minHeight: compact ? '36px' : '40px',
-          padding: '7px 10px',
-          borderRadius: '10px',
-          background: 'var(--lm-inset)',
-          border: '1px solid var(--lm-rule)',
-          fontSize: '11.5px',
-          lineHeight: 1.4,
-          color: 'var(--lm-ink)',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'center',
-        }}
-      >
-        {inspectedInfo ? (
-          <>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '6px',
-                flexWrap: 'wrap',
-              }}
-            >
-              <span style={{ fontWeight: 600 }}>
-                {inspectedInfo.age} 岁 · {inspectedInfo.calYear} 年
-                {inspectedInfo.isStarred && (
-                  <span style={{ color: 'var(--lm-gold)', marginLeft: '5px' }}>★</span>
-                )}
-              </span>
-              <span style={{ fontFamily: 'var(--font-mono, monospace)', color: 'var(--lm-muted)' }}>
-                {inspectedInfo.snap
-                  ? `幸福 ${Math.round(inspectedInfo.snap.h)} · 健康 ${Math.round(inspectedInfo.snap.hl)}`
-                  : inspectedInfo.isLived
-                    ? '既往岁月'
-                    : '尚未抵达'}
-              </span>
-            </div>
-            {(inspectedInfo.milestone || inspectedInfo.isLE || inspectedInfo.isFinal) && (
-              <div
-                style={{
-                  marginTop: '2px',
-                  color:
-                    inspectedInfo.isLE && !inspectedInfo.milestone
-                      ? 'var(--lm-terra)'
-                      : 'var(--lm-muted)',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {inspectedInfo.isFinal && '【此生终点】'}
-                {inspectedInfo.isLE && '【本国预期寿命】'}
-                {inspectedInfo.milestone ?? ''}
-              </div>
-            )}
-          </>
-        ) : (
-          <div style={{ color: 'var(--lm-muted)' }}>
-            悬停或点击任意年份印章，翻阅那一年的心情底色与记忆
-          </div>
-        )}
-      </div>
-
-      {/* Warm Botanical Legend */}
-      <div
-        style={{
-          marginTop: '8px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '6px',
-          fontSize: '10.5px',
-          color: 'var(--lm-muted)',
-        }}
-      >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3.5px' }}>
-          <span>低落</span>
-          {['var(--lm-h1)', 'var(--lm-h2)', 'var(--lm-h3)', 'var(--lm-h4)', 'var(--lm-h5)'].map(
-            (token, idx) => (
-              <span
-                key={idx}
-                style={{
-                  width: '9px',
-                  height: '9px',
-                  borderRadius: '3px',
-                  background: token,
-                  display: 'inline-block',
-                }}
-              />
-            )
-          )}
-          <span>丰盈</span>
-        </span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '9px' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <span
-              style={{
-                width: '9px',
-                height: '9px',
-                borderRadius: '3px',
-                border: '1.8px solid var(--lm-terra)',
-                display: 'inline-block',
-              }}
-            />
-            预期寿命 {leAge}岁
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-            <span style={{ color: 'var(--lm-gold)', fontSize: '11px', lineHeight: 1 }}>★</span>
-            收藏
-          </span>
-        </span>
       </div>
     </div>
   );
