@@ -993,6 +993,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                 <ReflectionCard
                   reflection={pendingReflection}
                   life={life}
+                  autoDecide={autoDecide}
                   onChoose={onResolveReflection}
                 />
               )}

@@ -4,12 +4,14 @@ import type { LifeState, ReflectionDef } from '../types/game';
 interface ReflectionCardProps {
   reflection: ReflectionDef;
   life: LifeState;
+  autoDecide?: boolean;
   onChoose: (choiceId: string) => void;
 }
 
 export const ReflectionCard: React.FC<ReflectionCardProps> = ({
   reflection,
   life,
+  autoDecide = false,
   onChoose,
 }) => {
   const contextText = reflection.contextBuilder(life);
@@ -40,7 +42,9 @@ export const ReflectionCard: React.FC<ReflectionCardProps> = ({
           <span className="tag tag--pine">
             🌿 {reflection.age} 岁里程碑反思
           </span>
-          <span>{life.year} 年</span>
+          <span>
+            {life.year} 年{autoDecide ? ' · 自动抉择中…' : ''}
+          </span>
         </div>
 
         <h2 className="card-title">{reflection.title}</h2>

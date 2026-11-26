@@ -119,6 +119,9 @@ export const App: React.FC = () => {
   const [pendingDecision, setPendingDecision] = useState<DecisionDef | null>(null);
   const [pendingReflection, setPendingReflection] = useState<ReflectionDef | null>(null);
   const resumeAfterChoiceRef = useRef(false);
+  const lifeRef = useRef<LifeState | null>(null);
+  const isPlayingRef = useRef(false);
+  const worldMarketRef = useRef<WorldMarketPulse | null>(null);
 
   // Modals state
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -129,6 +132,10 @@ export const App: React.FC = () => {
   const [dynastyModalOpen, setDynastyModalOpen] = useState(false);
   const [worldMarket, setWorldMarket] = useState<WorldMarketPulse | null>(null);
   const [dynasty, setDynasty] = useState<DynastyState | null>(() => loadDynasty());
+
+  lifeRef.current = life;
+  isPlayingRef.current = isPlaying;
+  worldMarketRef.current = worldMarket;
   const [eraExplorerOpen, setEraExplorerOpen] = useState(false);
   const [globalVillageOpen, setGlobalVillageOpen] = useState(false);
   const [memorialOpen, setMemorialOpen] = useState(false);
@@ -299,6 +306,7 @@ export const App: React.FC = () => {
       newLife.dynastyName = initialDyn.name;
       newLife.totem = initialDyn.totem;
 
+      lifeRef.current = newLife;
       setLife(newLife);
       setPendingDecision(null);
       setPendingReflection(null);
@@ -333,6 +341,7 @@ export const App: React.FC = () => {
       setDynasty(updatedDynasty);
 
       const heir = createHeirLife(life, childRelationId, distributionMode);
+      lifeRef.current = heir;
       setLife(heir);
       setPendingDecision(null);
       setPendingReflection(null);
@@ -354,6 +363,7 @@ export const App: React.FC = () => {
     if (!life) return;
     soundscape.unlock();
     soundscape.start(life.age, false);
+    resumeAfterChoiceRef.current = true;
     setPhase('TIMELINE');
     setIsPlaying(true);
     setYearProgress(0);
@@ -403,42 +413,37 @@ export const App: React.FC = () => {
   );
 
   const performYearStep = useCallback(() => {
+    const current = lifeRef.current;
+    if (!current || !current.alive) return;
+
     setYearProgress(0);
-    setLife((current) => {
-      if (!current || !current.alive) return current;
+    const result = advanceYear(current, worldMarketRef.current);
+    const nextLife = result.state;
+    lifeRef.current = nextLife;
+    setLife(nextLife);
 
-      const result = advanceYear(current, worldMarket);
-      const nextLife = result.state;
+    if (result.died) {
+      finalizeDeath(nextLife);
+      return;
+    }
 
-      if (result.died) {
-        finalizeDeath(nextLife);
-        return nextLife;
-      }
+    soundscape.setStage(nextLife.age, false);
+    saveActiveLife(nextLife);
+    setSavedLife(nextLife);
 
-      soundscape.setStage(nextLife.age, false);
-      saveActiveLife(nextLife);
-      setSavedLife(nextLife);
-
-      if (result.pendingReflection) {
-        setPendingReflection(result.pendingReflection);
-        setPhase('REFLECTION_PAUSE');
-        setIsPlaying((wasPlaying) => {
-          resumeAfterChoiceRef.current = wasPlaying;
-          return false;
-        });
-        soundscape.playChime('milestone');
-      } else if (result.pendingDecision) {
-        setPendingDecision(result.pendingDecision);
-        setPhase('DECISION_PAUSE');
-        setIsPlaying((wasPlaying) => {
-          resumeAfterChoiceRef.current = wasPlaying;
-          return false;
-        });
-        soundscape.playChime('decision');
-      }
-
-      return nextLife;
-    });
+    if (result.pendingReflection) {
+      resumeAfterChoiceRef.current = isPlayingRef.current;
+      setPendingReflection(result.pendingReflection);
+      setPhase('REFLECTION_PAUSE');
+      setIsPlaying(false);
+      soundscape.playChime('milestone');
+    } else if (result.pendingDecision) {
+      resumeAfterChoiceRef.current = isPlayingRef.current;
+      setPendingDecision(result.pendingDecision);
+      setPhase('DECISION_PAUSE');
+      setIsPlaying(false);
+      soundscape.playChime('decision');
+    }
   }, [finalizeDeath]);
 
   const handleFastForwardToDecision = useCallback(() => {
@@ -450,7 +455,7 @@ export const App: React.FC = () => {
     let died = false;
 
     for (let i = 0; i < 35; i++) {
-      const res = advanceYear(curr);
+      const res = advanceYear(curr, worldMarketRef.current);
       curr = res.state;
       if (res.died) {
         died = true;
@@ -466,6 +471,7 @@ export const App: React.FC = () => {
       }
     }
 
+    lifeRef.current = curr;
     setLife(curr);
     if (died) {
       finalizeDeath(curr);
@@ -493,41 +499,71 @@ export const App: React.FC = () => {
 
   const handleResolveDecision = useCallback(
     (choiceId: string) => {
-      if (!life || !pendingDecision) return;
-      const updated = resolveDecision(life, pendingDecision, choiceId);
+      const currentLife = lifeRef.current;
+      if (!currentLife || !pendingDecision) return;
+      const updated = resolveDecision(currentLife, pendingDecision, choiceId);
+      lifeRef.current = updated;
       setLife(updated);
       saveActiveLife(updated);
       setSavedLife(updated);
       setPendingDecision(null);
       setPhase('TIMELINE');
-      if (resumeAfterChoiceRef.current) {
+      if (resumeAfterChoiceRef.current || autoDecide) {
         setIsPlaying(true);
       }
     },
-    [life, pendingDecision]
+    [pendingDecision, autoDecide]
   );
 
   const handleAutoPickDecision = useCallback(() => {
-    if (!life || !pendingDecision) return;
-    const choice = autoPickDecision(life, pendingDecision);
+    const currentLife = lifeRef.current;
+    if (!currentLife || !pendingDecision) return;
+    const choice = autoPickDecision(currentLife, pendingDecision);
     handleResolveDecision(choice.id);
-  }, [life, pendingDecision, handleResolveDecision]);
+  }, [pendingDecision, handleResolveDecision]);
 
   const handleResolveReflection = useCallback(
     (choiceId: string) => {
-      if (!life || !pendingReflection) return;
-      const updated = resolveReflection(life, pendingReflection, choiceId);
+      const currentLife = lifeRef.current;
+      if (!currentLife || !pendingReflection) return;
+      const updated = resolveReflection(currentLife, pendingReflection, choiceId);
+      lifeRef.current = updated;
       setLife(updated);
       saveActiveLife(updated);
       setSavedLife(updated);
       setPendingReflection(null);
       setPhase('TIMELINE');
-      if (resumeAfterChoiceRef.current) {
+      if (resumeAfterChoiceRef.current || autoDecide) {
         setIsPlaying(true);
       }
     },
-    [life, pendingReflection]
+    [pendingReflection, autoDecide]
   );
+
+  // Centralized, rock-solid auto-decide driver for BOTH decisions AND milestone reflections!
+  // Works immediately across new lives / next-generation heirs without ever needing to toggle OFF & ON.
+  useEffect(() => {
+    if (!autoDecide || !life?.alive) return;
+
+    if (pendingDecision) {
+      const timer = window.setTimeout(() => {
+        const curr = lifeRef.current;
+        if (!curr || !curr.alive) return;
+        const choice = autoPickDecision(curr, pendingDecision);
+        handleResolveDecision(choice.id);
+      }, 1600);
+      return () => window.clearTimeout(timer);
+    }
+
+    if (pendingReflection && pendingReflection.choices.length > 0) {
+      const timer = window.setTimeout(() => {
+        const idx = Math.floor(Math.random() * pendingReflection.choices.length);
+        const choice = pendingReflection.choices[idx] ?? pendingReflection.choices[0];
+        if (choice) handleResolveReflection(choice.id);
+      }, 1600);
+      return () => window.clearTimeout(timer);
+    }
+  }, [autoDecide, life?.id, life?.alive, pendingDecision, pendingReflection, handleResolveDecision, handleResolveReflection]);
 
   const handleSelectFocus = useCallback((focus: YearlyFocus) => {
     setLife((curr) => {

@@ -20,7 +20,7 @@ const CATEGORY_LABELS: Record<DecisionDef['category'], string> = {
   moral: '伦理与晚年',
 };
 
-const AUTO_DURATION_MS = 3200;
+const AUTO_DURATION_MS = 1600;
 
 export const DecisionCard: React.FC<DecisionCardProps> = ({
   decision,
@@ -28,7 +28,6 @@ export const DecisionCard: React.FC<DecisionCardProps> = ({
   year,
   autoDecide,
   onChoose,
-  onAutoPick,
   onOpenCare,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
@@ -60,7 +59,7 @@ export const DecisionCard: React.FC<DecisionCardProps> = ({
     return () => window.removeEventListener('keydown', handleKey);
   }, [decision, collapsed, onChoose]);
 
-  // Auto-decide countdown when enabled and not collapsed
+  // Visual auto-decide countdown bar (actual auto-pick is reliably driven centrally in App.tsx)
   useEffect(() => {
     if (!autoDecide || collapsed) {
       setCountdownPct(100);
@@ -74,16 +73,11 @@ export const DecisionCard: React.FC<DecisionCardProps> = ({
       setCountdownPct(rem);
       if (elapsed >= AUTO_DURATION_MS) {
         window.clearInterval(timer);
-        if (onAutoPick) {
-          onAutoPick();
-        } else if (decision.choices[0]) {
-          onChoose(decision.choices[0].id);
-        }
       }
-    }, 80);
+    }, 60);
 
     return () => window.clearInterval(timer);
-  }, [autoDecide, collapsed, decision, onAutoPick, onChoose]);
+  }, [autoDecide, collapsed, decision.id]);
 
   if (collapsed) {
     return (
