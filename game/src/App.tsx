@@ -334,13 +334,17 @@ export const App: React.FC = () => {
   );
 
   const handleStartHeirLife = useCallback(
-    (childRelationId?: string, distributionMode: 'affinity' | 'equal' | 'sole_heir' = 'affinity') => {
+    (
+      childRelationId?: string,
+      distributionMode?: 'affinity' | 'equal' | 'sole_heir' | 'custom',
+      customShares?: Record<string, number>
+    ) => {
       if (!life) return;
       soundscape.unlock();
       const updatedDynasty = recordLifeEndInDynasty(life, childRelationId);
       setDynasty(updatedDynasty);
 
-      const heir = createHeirLife(life, childRelationId, distributionMode);
+      const heir = createHeirLife(life, childRelationId, distributionMode, customShares);
       lifeRef.current = heir;
       setLife(heir);
       setPendingDecision(null);

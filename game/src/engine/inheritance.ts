@@ -1,7 +1,12 @@
 import type { CountryData, Gender, LifeState, WealthQuintile } from '../types/game';
 import { clamp, createSeededRng, hashStringToSeed } from './math';
 
-export type InheritanceDistributionMode = 'affinity' | 'equal' | 'sole_heir';
+export type InheritanceDistributionMode = 'affinity' | 'equal' | 'sole_heir' | 'custom';
+
+export function getDefaultDistributionMode(life: LifeState): InheritanceDistributionMode {
+  const hasBiological = (life.relations ?? []).some((r) => r.role === 'child' && r.alive);
+  return hasBiological ? 'affinity' : 'sole_heir';
+}
 
 export interface SuccessionCandidate {
   id: string;
@@ -319,7 +324,8 @@ export function calculateTerminalCareAndFuneral(
 export function calculateDetailedEstateBreakdown(
   life: LifeState,
   chosenChildId?: string,
-  distributionMode: InheritanceDistributionMode = 'affinity'
+  distributionMode?: InheritanceDistributionMode,
+  customShares?: Record<string, number>
 ): EstateBreakdown {
   const act = life.activities;
   const portfolioAssets = act
@@ -359,9 +365,12 @@ export function calculateDetailedEstateBreakdown(
   const distributableEstate = Math.max(0, estateAfterTax - trustVaultDeposit);
 
   // 6. Heir Division across ALL deterministic candidates (biological children OR clan/adoptive heirs!)
-  // Default: Weighted by Parent-Child Closeness (亲近值加权) — guarantees 80 vs 75 splits ~52.2% vs ~47.8%, NEVER $0!
+  // Default: biological children -> affinity-weighted; non-biological clan/adoptive -> sole heir 100%.
+  // Players can freely switch among 'affinity' | 'equal' | 'sole_heir' | 'custom' at any time.
   const livingChildren = (life.relations ?? []).filter((r) => r.role === 'child' && r.alive);
   const hasBiologicalChildren = livingChildren.length > 0;
+  const resolvedMode: InheritanceDistributionMode =
+    distributionMode ?? (hasBiologicalChildren ? 'affinity' : 'sole_heir');
   const allCandidates = getSuccessionCandidates(life);
   const chosenId =
     chosenChildId && allCandidates.some((c) => c.id === chosenChildId)
@@ -371,17 +380,28 @@ export function calculateDetailedEstateBreakdown(
   const childrenShares: ChildInheritanceShare[] = [];
 
   if (allCandidates.length > 0) {
+    const customSum =
+      resolvedMode === 'custom' && customShares
+        ? allCandidates.reduce((sum, cand) => sum + Math.max(0, Number(customShares[cand.id] ?? 0)), 0)
+        : 0;
+
     const weighted = allCandidates.map((cand) => {
       const aff = clamp(Math.round(cand.affinity ?? 65), 10, 100);
       const isChosen = cand.id === chosenId;
-      const w =
-        distributionMode === 'sole_heir'
-          ? isChosen
-            ? 1
-            : 0
-          : distributionMode === 'equal'
-            ? 1
-            : Math.pow(aff, 1.35);
+      let w: number;
+      if (resolvedMode === 'sole_heir') {
+        w = isChosen ? 1 : 0;
+      } else if (resolvedMode === 'equal') {
+        w = 1;
+      } else if (resolvedMode === 'custom') {
+        if (customSum > 0) {
+          w = Math.max(0, Number(customShares?.[cand.id] ?? 0));
+        } else {
+          w = isChosen ? 1 : 0;
+        }
+      } else {
+        w = Math.pow(aff, 1.35);
+      }
       return { cand, aff, isChosen, w };
     });
 
@@ -390,7 +410,7 @@ export function calculateDetailedEstateBreakdown(
 
     for (let i = 0; i < weighted.length; i++) {
       const { cand, aff, isChosen, w } = weighted[i];
-      const pct = Math.round((w / totalWeight) * 1000) / 10;
+      const pct = w === 0 ? 0 : Math.round((w / totalWeight) * 1000) / 10;
       const isLastNonZero =
         i === weighted.length - 1 ||
         weighted.slice(i + 1).every((next) => next.w === 0);
@@ -456,7 +476,7 @@ export function calculateDetailedEstateBreakdown(
     hasTrustVault,
     trustVaultDeposit,
     trustVaultReason,
-    distributionMode,
+    distributionMode: resolvedMode,
     hasBiologicalChildren,
     distributableEstate,
     childrenShares,

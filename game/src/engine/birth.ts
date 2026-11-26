@@ -780,7 +780,8 @@ function buildHeirName(
 export function createHeirLife(
   parentState: LifeState,
   childRelationId?: string,
-  distributionMode: InheritanceDistributionMode = 'affinity'
+  distributionMode?: InheritanceDistributionMode,
+  customShares?: Record<string, number>
 ): LifeState {
   // Use the exact deterministic candidate list shared with EpilogueScreen & EstateBreakdown!
   const allCandidates = getSuccessionCandidates(parentState);
@@ -805,11 +806,12 @@ export function createHeirLife(
   const takeoverYear = clamp(Math.round(parentState.year), 1900, 2130);
   const heirBirthYear = clamp(takeoverYear - heirAge, 1900, 2120);
 
-  // Realistic country, class, and affinity-weighted (or selected will mode) estate inheritance
+  // Realistic country, class, and affinity-weighted / sole / equal / custom estate inheritance
   const estateBreakdown = calculateDetailedEstateBreakdown(
     parentState,
     chosenCandidate?.id,
-    distributionMode
+    distributionMode,
+    customShares
   );
   const inheritedWealth = estateBreakdown.chosenChildShare?.amount ?? 0;
   const inheritedQ = estateBreakdown.inheritedQ;

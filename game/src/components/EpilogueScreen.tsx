@@ -15,6 +15,7 @@ import {
 } from '../engine/dynasty';
 import {
   calculateDetailedEstateBreakdown,
+  getDefaultDistributionMode,
   type InheritanceDistributionMode,
 } from '../engine/inheritance';
 
@@ -24,7 +25,11 @@ interface EpilogueScreenProps {
   currency: DisplayCurrency;
   resolvedTheme: 'light' | 'dark';
   onEnshrine: (farewellNote: string) => void;
-  onStartHeirLife: (childRelationId?: string, distributionMode?: InheritanceDistributionMode) => void;
+  onStartHeirLife: (
+    childRelationId?: string,
+    distributionMode?: InheritanceDistributionMode,
+    customShares?: Record<string, number>
+  ) => void;
   onStartNewLife: () => void;
   onReturnHome: () => void;
   onOpenMemorials: () => void;
@@ -57,13 +62,83 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
 
   const candidates = useMemo(() => getSuccessionCandidates(life), [life]);
   const [selectedCandidateId, setSelectedCandidateId] = useState<string>(() => candidates[0]?.id);
-  const [distributionMode, setDistributionMode] = useState<InheritanceDistributionMode>('affinity');
+  const [distributionMode, setDistributionMode] = useState<InheritanceDistributionMode>(() =>
+    getDefaultDistributionMode(life)
+  );
+  const [customShares, setCustomShares] = useState<Record<string, number>>(() => {
+    const initial = calculateDetailedEstateBreakdown(
+      life,
+      candidates[0]?.id,
+      getDefaultDistributionMode(life)
+    );
+    const map: Record<string, number> = {};
+    let sum = 0;
+    initial.childrenShares.forEach((s, idx) => {
+      const val =
+        idx === initial.childrenShares.length - 1
+          ? Math.max(0, 100 - sum)
+          : Math.round(s.percentage);
+      map[s.childId] = val;
+      sum += val;
+    });
+    return map;
+  });
   const chosenCandidate = candidates.find((c) => c.id === selectedCandidateId) || candidates[0];
   const dynasty = useMemo(() => loadDynasty(life.lineageId), [life.lineageId, life.id]);
   const estateBreakdown = useMemo(
-    () => calculateDetailedEstateBreakdown(life, chosenCandidate?.id, distributionMode),
-    [life, chosenCandidate?.id, distributionMode]
+    () =>
+      calculateDetailedEstateBreakdown(
+        life,
+        chosenCandidate?.id,
+        distributionMode,
+        distributionMode === 'custom' ? customShares : undefined
+      ),
+    [life, chosenCandidate?.id, distributionMode, customShares]
   );
+
+  const snapshotCurrentSharesToCustom = (): Record<string, number> => {
+    const map: Record<string, number> = {};
+    let sum = 0;
+    estateBreakdown.childrenShares.forEach((s, idx) => {
+      const val =
+        idx === estateBreakdown.childrenShares.length - 1
+          ? Math.max(0, 100 - sum)
+          : Math.round(s.percentage);
+      map[s.childId] = val;
+      sum += val;
+    });
+    return map;
+  };
+
+  const handleAdjustCustomShare = (targetId: string, rawPct: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(Number.isFinite(rawPct) ? rawPct : 0)));
+    const base = distributionMode === 'custom' ? customShares : snapshotCurrentSharesToCustom();
+    const others = candidates.filter((c) => c.id !== targetId);
+    const next: Record<string, number> = { [targetId]: clamped };
+
+    if (others.length === 1) {
+      next[others[0].id] = 100 - clamped;
+    } else if (others.length > 1) {
+      const remaining = 100 - clamped;
+      const otherSum = others.reduce((acc, c) => acc + Math.max(0, base[c.id] ?? 0), 0);
+      let allocated = 0;
+      others.forEach((c, idx) => {
+        if (idx === others.length - 1) {
+          next[c.id] = Math.max(0, remaining - allocated);
+        } else {
+          const prevW = otherSum > 0 ? Math.max(0, base[c.id] ?? 0) / otherSum : 1 / others.length;
+          const val = Math.round(remaining * prevW);
+          next[c.id] = val;
+          allocated += val;
+        }
+      });
+    }
+
+    setCustomShares(next);
+    if (distributionMode !== 'custom') {
+      setDistributionMode('custom');
+    }
+  };
   const grainResult = life.grainResult;
 
   const starredLogs = useMemo(() => life.logs.filter((l) => l.starred), [life.logs]);
@@ -430,7 +505,13 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
               type="button"
               className="btn btn--pine"
               style={{ fontWeight: 700 }}
-              onClick={() => onStartHeirLife(chosenCandidate?.id, distributionMode)}
+              onClick={() =>
+                onStartHeirLife(
+                  chosenCandidate?.id,
+                  distributionMode,
+                  distributionMode === 'custom' ? customShares : undefined
+                )
+              }
             >
               以【{chosenCandidate?.name}】接续家族香火 →
             </button>
@@ -517,8 +598,12 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
                 {distributionMode === 'affinity'
                   ? '（按所有候选继承人与先辈【亲近值高低】加权比例分配）'
                   : distributionMode === 'sole_heir'
-                    ? '（已立遗嘱：全部由选定嗣子独承 100%）'
-                    : '（法定均分：由所有候选继承人平均分配）'}
+                    ? estateBreakdown.hasBiologicalChildren
+                      ? '（已立遗嘱：全部由选定嗣子独承 100%）'
+                      : '（无亲生子女，默认由选定过继嗣子独承 100%，可自由切换或自定义比例）'
+                    : distributionMode === 'custom'
+                      ? '（自定义遗嘱份额：可拖动下方滑块自由控制每位候选人的精确比例，总和恒为 100%）'
+                      : '（法定均分：由所有候选继承人平均分配）'}
               </span>
             </div>
 
@@ -544,6 +629,18 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
                   onClick={() => setDistributionMode('sole_heir')}
                 >
                   📜 独承 100%
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn--xs ${distributionMode === 'custom' ? 'btn--pine' : 'btn--secondary'}`}
+                  onClick={() => {
+                    if (distributionMode !== 'custom') {
+                      setCustomShares(snapshotCurrentSharesToCustom());
+                      setDistributionMode('custom');
+                    }
+                  }}
+                >
+                  🎚️ 自定义份额
                 </button>
               </div>
             )}
@@ -616,6 +713,65 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
                       (占 {sharePct}%)
                     </span>
                   </div>
+
+                  {candidates.length > 1 && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        marginTop: 6,
+                        padding: '5px 8px',
+                        borderRadius: 6,
+                        background: 'var(--paper-warm, #F4EFE6)',
+                        border: '1px solid var(--rule, #E2D9C8)',
+                      }}
+                    >
+                      <span style={{ fontSize: '0.7rem', color: 'var(--muted)', whiteSpace: 'nowrap' }}>
+                        份额
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={
+                          distributionMode === 'custom'
+                            ? customShares[cand.id] ?? Math.round(sharePct)
+                            : Math.round(sharePct)
+                        }
+                        aria-label={`${cand.name} 继承份额百分比`}
+                        onChange={(e) => handleAdjustCustomShare(cand.id, Number(e.target.value))}
+                        style={{ flex: 1, accentColor: 'var(--forest, #2E5A4C)', cursor: 'pointer' }}
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={
+                          distributionMode === 'custom'
+                            ? customShares[cand.id] ?? Math.round(sharePct)
+                            : Math.round(sharePct)
+                        }
+                        aria-label={`${cand.name} 继承份额数值`}
+                        onChange={(e) => handleAdjustCustomShare(cand.id, Number(e.target.value))}
+                        style={{
+                          width: 46,
+                          padding: '2px 4px',
+                          fontSize: '0.74rem',
+                          fontFamily: 'var(--font-mono)',
+                          textAlign: 'right',
+                          borderRadius: 4,
+                          border: '1px solid var(--rule)',
+                          background: 'var(--paper-elevated, #FFFDF9)',
+                          color: 'var(--ink)',
+                        }}
+                      />
+                      <span style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>%</span>
+                    </div>
+                  )}
 
                   <div style={{ fontSize: '0.74rem', color: 'var(--muted)', marginTop: 4 }}>
                     {cand.occupation} · {cand.personality}
