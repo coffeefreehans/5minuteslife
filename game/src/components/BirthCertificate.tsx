@@ -35,16 +35,6 @@ interface BirthCertificateProps {
   onOpenLanguage?: () => void;
 }
 
-const REGION_NAMES: Record<RegionCode, string> = {
-  hi: '高收入经济体',
-  ssa: '撒哈拉以南非洲',
-  sa: '南亚',
-  eap: '东亚与太平洋',
-  lac: '拉丁美洲与加勒比',
-  mena: '中东与北非',
-  eca: '欧洲与中亚',
-};
-
 function formatProbability(prob: number): string {
   if (!Number.isFinite(prob) || prob <= 0) return '< 0.01%';
   const pct = prob * 100;
@@ -161,7 +151,7 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
             {tCountry(preview)}
           </div>
           <div style={{ marginTop: 6, fontSize: '0.84rem', color: 'var(--muted)' }}>
-            {REGION_NAMES[preview.p]} · {t('birth.lifeExpectancy')} {preview.le.toFixed(1)}{t('timeline.ageSuffix')}
+            {t(`common.region_${preview.p}`)} · {t('birth.lifeExpectancy')} {preview.le.toFixed(1)}{t('timeline.ageSuffix')}
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -176,8 +166,8 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
     );
   }
 
-  const sexLabel = life.sex === 'M' ? '男' : '女';
-  const areaLabel = life.isUrban ? '城镇' : '乡村';
+  const sexLabel = life.sex === 'M' ? t('common.male') : t('common.female');
+  const areaLabel = life.isUrban ? t('common.urban') : t('common.rural');
   const showComparison = Boolean(homeCountry && homeCountry.id !== life.country.id);
   const eraTitle =
     life.birthYear < 2005
@@ -222,22 +212,22 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
                 <span>{life.dynastyName || '家族传承'}</span>
               </span>
             )}
-            <strong>第 {life.generation} 代家族传承</strong>
+            <strong>{t('birth.generationBanner', { n: life.generation })}</strong>
             {lastAncestor && (
               <span style={{ color: 'var(--ink-soft)' }}>
-                · 承接先辈 <strong>{lastAncestor.name}</strong>（{lastAncestor.birthYear}年生，享年 {lastAncestor.deathAge} 岁）
+                · <strong>{lastAncestor.name}</strong> ({lastAncestor.birthYear}, {t('epilogue.ageAtDeath', { age: lastAncestor.deathAge })})
               </span>
             )}
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             {mottoMeta && (
               <span className="tag tag--ghost" style={{ fontSize: '0.78rem' }}>
-                祖训：{mottoMeta.mottoText}
+                {mottoMeta.mottoText}
               </span>
             )}
             {life.inheritedWealth !== undefined && life.inheritedWealth > 0 && (
               <span className="tag tag--honey">
-                继承家产 {formatMoney(life.inheritedWealth, currency)}
+                {t('birth.inheritedWealth')} {formatMoney(life.inheritedWealth, currency)}
               </span>
             )}
           </div>
@@ -249,12 +239,12 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
               {beastMeta?.symbol || '🌱'} {life.dynastyName}
             </span>
             <span style={{ fontSize: '0.86rem', color: 'var(--ink-soft)' }}>
-              第一代开山立派始祖 · 开拓基业，福佑后世
+              {t('birth.generationBanner', { n: 1 })}
             </span>
           </div>
           {mottoMeta && (
             <span className="tag tag--ghost" style={{ fontSize: '0.78rem' }}>
-              立家之训：{mottoMeta.mottoText}
+              {mottoMeta.mottoText}
             </span>
           )}
         </div>
@@ -314,7 +304,7 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, position: 'relative', zIndex: 2 }}>
             <span className="tag">{life.temperament}</span>
             <span className="tag">{life.talentLabel}</span>
-            {life.generation > 1 && <span className="tag tag--honey">第 {life.generation} 代</span>}
+            {life.generation > 1 && <span className="tag tag--honey">{t('common.genBadge', { n: life.generation })}</span>}
             {life.traits?.map((tr) => (
               <span
                 key={tr.id}
@@ -435,10 +425,10 @@ export const BirthCertificate: React.FC<BirthCertificateProps> = ({
                 <div key={peer.id} className="sticky-note">
                   <div style={{ fontWeight: 600, fontSize: '0.84rem' }}>
                     {peer.country.flag ? `${peer.country.flag} ` : ''}
-                    {peer.name}（{peer.sex === 'M' ? '男' : '女'}）
+                    {peer.name} ({peer.sex === 'M' ? t('common.male') : t('common.female')})
                   </div>
                   <div style={{ fontSize: '0.73rem', color: 'var(--muted)' }}>
-                    {tCountry(peer.country)} · {peer.isUrban ? '城镇' : '乡村'} · Q{peer.q}
+                    {tCountry(peer.country)} · {peer.isUrban ? t('common.urban') : t('common.rural')} · Q{peer.q}
                   </div>
                 </div>
               ))}

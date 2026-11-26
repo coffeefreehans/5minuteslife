@@ -81,31 +81,6 @@ interface TimelineScreenProps {
 
 const SPEEDS: PlaybackSpeed[] = [1, 2, 4, 8, 16];
 
-const EDU_LABELS: Record<EducationLevel, string> = {
-  none: '未入学',
-  primary: '小学',
-  secondary: '初中',
-  highschool: '高中',
-  university: '大学本科',
-  postgrad: '研究生',
-};
-
-const HOUSING_MODE_LABELS: Record<HousingMode, string> = {
-  family: '与家人同住',
-  rent: '租住',
-  mortgage: '按揭供房',
-  owned: '自有房产',
-};
-
-const ROLE_LABELS: Record<RelationRole, string> = {
-  father: '父亲',
-  mother: '母亲',
-  sibling: '手足',
-  spouse: '伴侣',
-  child: '子女',
-  friend: '挚友',
-};
-
 const FOCUS_ICONS: Record<YearlyFocus, string> = {
   study: '📚',
   play: '🪁',
@@ -117,20 +92,16 @@ const FOCUS_ICONS: Record<YearlyFocus, string> = {
   rest: '☕',
 };
 
-const RELATION_BTNS: Array<{ id: RelationActionType; label: string }> = [
-  { id: 'contact', label: '问候' },
-  { id: 'care', label: '照料' },
-  { id: 'support', label: '资助' },
-  { id: 'reconcile', label: '沟通' },
-];
-
 interface StatRingProps {
   label: string;
   value: number;
   color: string;
+  tierHigh: string;
+  tierMid: string;
+  tierLow: string;
 }
 
-const StatRing: React.FC<StatRingProps> = ({ label, value, color }) => {
+const StatRing: React.FC<StatRingProps> = ({ label, value, color, tierHigh, tierMid, tierLow }) => {
   const clamped = Math.max(0, Math.min(100, Math.round(value)));
   const r = 19;
   const circ = 2 * Math.PI * r;
@@ -182,7 +153,7 @@ const StatRing: React.FC<StatRingProps> = ({ label, value, color }) => {
       <div>
         <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--ink)' }}>{label}</div>
         <div style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>
-          {clamped >= 75 ? '充盈' : clamped >= 45 ? '平稳' : '偏低'}
+          {clamped >= 75 ? tierHigh : clamped >= 45 ? tierMid : tierLow}
         </div>
       </div>
     </div>
@@ -299,26 +270,37 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   const showHomeDiff = Boolean(compareHomeProfile && h && h.id !== c.id);
 
   const countryStats20: Array<{ label: string; val: string; homeVal?: string }> = [
-    { label: '出生预期寿命', val: `${c.le.toFixed(1)} 岁`, homeVal: h ? `${h.le.toFixed(1)} 岁` : undefined },
-    { label: '男女寿命差', val: `+${c.gap.toFixed(1)} 岁`, homeVal: h ? `+${h.gap.toFixed(1)} 岁` : undefined },
-    { label: '5岁以下死亡率', val: `${c.u5.toFixed(1)}‰`, homeVal: h ? `${h.u5.toFixed(1)}‰` : undefined },
-    { label: '婴儿死亡率', val: `${c.im.toFixed(1)}‰`, homeVal: h ? `${h.im.toFixed(1)}‰` : undefined },
-    { label: '人均 GDP (PPP)', val: formatMoney(c.ppp, currency), homeVal: h ? formatMoney(h.ppp, currency) : undefined },
-    { label: '基尼系数', val: c.gi.toFixed(2), homeVal: h ? h.gi.toFixed(2) : undefined },
-    { label: '总和生育率', val: c.tfr.toFixed(2), homeVal: h ? h.tfr.toFixed(2) : undefined },
-    { label: '孕产妇死亡率', val: `${Math.round(c.mmr)}/10万`, homeVal: h ? `${Math.round(h.mmr)}/10万` : undefined },
-    { label: '城镇化率', val: `${Math.round(c.urb)}%`, homeVal: h ? `${Math.round(h.urb)}%` : undefined },
-    { label: '农业就业占比', val: `${Math.round(c.agriPct)}%`, homeVal: h ? `${Math.round(h.agriPct)}%` : undefined },
-    { label: '期望受教育年限', val: `${c.eys.toFixed(1)} 年`, homeVal: h ? `${h.eys.toFixed(1)} 年` : undefined },
-    { label: '高等教育入学率', val: `${Math.round(c.ter)}%`, homeVal: h ? `${Math.round(h.ter)}%` : undefined },
-    { label: '互联网普及率', val: `${Math.round(c.internetPct)}%`, homeVal: h ? `${Math.round(h.internetPct)}%` : undefined },
-    { label: '医疗自费比例', val: `${Math.round(c.oopHealth)}%`, homeVal: h ? `${Math.round(h.oopHealth)}%` : undefined },
-    { label: '世界幸福指数', val: `${c.wh.toFixed(2)}/10`, homeVal: h ? `${h.wh.toFixed(2)}/10` : undefined },
-    { label: '凶杀率', val: `${c.homicide.toFixed(1)}/10万`, homeVal: h ? `${h.homicide.toFixed(1)}/10万` : undefined },
-    { label: '交通致死率', val: `${c.traffic.toFixed(1)}/10万`, homeVal: h ? `${h.traffic.toFixed(1)}/10万` : undefined },
-    { label: '女童早婚率', val: `${Math.round(c.childMarriage)}%`, homeVal: h ? `${Math.round(h.childMarriage)}%` : undefined },
-    { label: 'HIV 感染率', val: `${c.hiv.toFixed(2)}%`, homeVal: h ? `${h.hiv.toFixed(2)}%` : undefined },
-    { label: '战乱冲突系数', val: c.war > 0 ? `${(c.war * 100).toFixed(0)}%` : '和平', homeVal: h ? (h.war > 0 ? `${(h.war * 100).toFixed(0)}%` : '和平') : undefined },
+    { label: t('countryStats.le'), val: `${c.le.toFixed(1)} ${t('timeline.ageSuffix')}`, homeVal: h ? `${h.le.toFixed(1)} ${t('timeline.ageSuffix')}` : undefined },
+    { label: t('countryStats.gap'), val: `+${c.gap.toFixed(1)} ${t('timeline.ageSuffix')}`, homeVal: h ? `+${h.gap.toFixed(1)} ${t('timeline.ageSuffix')}` : undefined },
+    { label: t('countryStats.u5'), val: `${c.u5.toFixed(1)}‰`, homeVal: h ? `${h.u5.toFixed(1)}‰` : undefined },
+    { label: t('countryStats.im'), val: `${c.im.toFixed(1)}‰`, homeVal: h ? `${h.im.toFixed(1)}‰` : undefined },
+    { label: t('countryStats.ppp'), val: formatMoney(c.ppp, currency), homeVal: h ? formatMoney(h.ppp, currency) : undefined },
+    { label: t('countryStats.gi'), val: c.gi.toFixed(2), homeVal: h ? h.gi.toFixed(2) : undefined },
+    { label: t('countryStats.tfr'), val: c.tfr.toFixed(2), homeVal: h ? h.tfr.toFixed(2) : undefined },
+    { label: t('countryStats.mmr'), val: `${Math.round(c.mmr)}${t('countryStats.per100k')}`, homeVal: h ? `${Math.round(h.mmr)}${t('countryStats.per100k')}` : undefined },
+    { label: t('countryStats.urb'), val: `${Math.round(c.urb)}%`, homeVal: h ? `${Math.round(h.urb)}%` : undefined },
+    { label: t('countryStats.agriPct'), val: `${Math.round(c.agriPct)}%`, homeVal: h ? `${Math.round(h.agriPct)}%` : undefined },
+    { label: t('countryStats.eys'), val: `${c.eys.toFixed(1)} ${t('countryStats.yearsUnit')}`, homeVal: h ? `${h.eys.toFixed(1)} ${t('countryStats.yearsUnit')}` : undefined },
+    { label: t('countryStats.ter'), val: `${Math.round(c.ter)}%`, homeVal: h ? `${Math.round(h.ter)}%` : undefined },
+    { label: t('countryStats.internetPct'), val: `${Math.round(c.internetPct)}%`, homeVal: h ? `${Math.round(h.internetPct)}%` : undefined },
+    { label: t('countryStats.oopHealth'), val: `${Math.round(c.oopHealth)}%`, homeVal: h ? `${Math.round(h.oopHealth)}%` : undefined },
+    { label: t('countryStats.wh'), val: `${c.wh.toFixed(2)}/10`, homeVal: h ? `${h.wh.toFixed(2)}/10` : undefined },
+    { label: t('countryStats.homicide'), val: `${c.homicide.toFixed(1)}${t('countryStats.per100k')}`, homeVal: h ? `${h.homicide.toFixed(1)}${t('countryStats.per100k')}` : undefined },
+    { label: t('countryStats.traffic'), val: `${c.traffic.toFixed(1)}${t('countryStats.per100k')}`, homeVal: h ? `${h.traffic.toFixed(1)}${t('countryStats.per100k')}` : undefined },
+    { label: t('countryStats.childMarriage'), val: `${Math.round(c.childMarriage)}%`, homeVal: h ? `${Math.round(h.childMarriage)}%` : undefined },
+    { label: t('countryStats.hiv'), val: `${c.hiv.toFixed(2)}%`, homeVal: h ? `${h.hiv.toFixed(2)}%` : undefined },
+    { label: t('countryStats.war'), val: c.war > 0 ? `${(c.war * 100).toFixed(0)}%` : t('countryStats.peace'), homeVal: h ? (h.war > 0 ? `${(h.war * 100).toFixed(0)}%` : t('countryStats.peace')) : undefined },
+  ];
+
+  const getEduLabel = (edu: EducationLevel) => t(`common.edu_${edu}`);
+  const getHousingLabel = (mode: HousingMode) => t(`common.housing_${mode}`);
+  const getRoleLabel = (role: RelationRole) => t(`common.role_${role}`);
+  const getFocusLabel = (id: YearlyFocus) => t(`common.focus_${id}`);
+  const relationBtns: Array<{ id: RelationActionType; label: string }> = [
+    { id: 'contact', label: t('timeline.interactContact') },
+    { id: 'care', label: t('timeline.interactCare') },
+    { id: 'support', label: t('timeline.interactSupport') },
+    { id: 'reconcile', label: t('timeline.interactReconcile') },
   ];
 
   const handleSubmitNote = (e: React.FormEvent) => {
@@ -363,10 +345,10 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               className="btn btn--secondary btn--sm"
               onClick={onOpenDynasty}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 10px' }}
-              title="查看家族宗祠与历代族谱"
+              title={t('common.dynastyHall')}
             >
               <span>🌳</span>
-              <span style={{ fontWeight: 700 }}>第 {life.generation} 代家族</span>
+              <span style={{ fontWeight: 700 }}>{t('common.genDynasty', { n: life.generation })}</span>
             </button>
           )}
 
@@ -413,9 +395,9 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               className="btn btn--ghost btn--sm"
               onClick={onToggleSound}
               aria-pressed={soundEnabled}
-              aria-label={soundEnabled ? '静音' : '开启声音'}
+              aria-label={t('nav.sound')}
             >
-              ♪ {soundEnabled ? '开' : '关'}
+              ♪ {soundEnabled ? t('common.on') : t('common.off')}
             </button>
             {soundEnabled && (
               <input
@@ -471,7 +453,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                 </div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: 2 }}>
                   {life.country.flag ? `${life.country.flag} ` : ''}
-                  {tCountry(life.country)} · {life.isUrban ? '城镇' : '乡村'} · {life.sex === 'M' ? '男' : '女'}
+                  {tCountry(life.country)} · {life.isUrban ? t('common.urban') : t('common.rural')} · {life.sex === 'M' ? t('common.male') : t('common.female')}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
                   <span className="quintile-dots">
@@ -489,17 +471,17 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
               {life.generation > 1 && (
-                <span className="tag tag--honey">第 {life.generation} 代</span>
+                <span className="tag tag--honey">{t('common.genBadge', { n: life.generation })}</span>
               )}
               <span className="tag tag--pine">
                 {life.inSchool
-                  ? `在读 · ${EDU_LABELS[life.education]}`
+                  ? `${t('common.inSchool')} · ${getEduLabel(life.education)}`
                   : life.career?.title
                     ? `${life.career.title} Lv.${life.career.level}`
-                    : life.occupation || EDU_LABELS[life.education]}
+                    : life.occupation || getEduLabel(life.education)}
               </span>
               {life.career?.aiDisrupted && (
-                <span className="tag tag--terracotta">AI岗位冲击</span>
+                <span className="tag tag--terracotta">{t('common.aiDisrupted')}</span>
               )}
               {life.traits?.map((tr) => (
                 <span
@@ -510,34 +492,34 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                   {tr.icon} {tr.name}
                 </span>
               ))}
-              {life.refugee && <span className="tag tag--terracotta">流离避难</span>}
+              {life.refugee && <span className="tag tag--terracotta">{t('common.refugee')}</span>}
               {life.conds.map((cd) => (
                 <span key={cd.id} className="tag tag--terracotta">
                   {cd.name}
-                  {cd.treated ? '·在治' : '·未治'}
+                  {cd.treated ? `·${t('common.treated')}` : `·${t('common.untreated')}`}
                 </span>
               ))}
             </div>
           </section>
 
           {/* 2. 2x2 Circular SVG Stat Rings */}
-          <section className="paper-card panel-card" aria-label="核心身心指标">
+          <section className="paper-card panel-card" aria-label={t('timelineExtra.bodyMindRings')}>
             <div className="panel-title">
-              <span>身心圆环</span>
+              <span>{t('timelineExtra.bodyMindRings')}</span>
               <button
                 type="button"
                 className="btn btn--ghost btn--xs"
                 onClick={() => setShowStatExplain((v) => !v)}
               >
-                {showStatExplain ? '收起说明 ▴' : '说明 ▾'}
+                {showStatExplain ? t('timelineExtra.hideExplain') : t('timelineExtra.showExplain')}
               </button>
             </div>
 
             <div className="stat-rings-grid">
-              <StatRing label="健康" value={life.hl} color={life.hl < 30 ? 'var(--terracotta)' : 'var(--pine)'} />
-              <StatRing label="幸福" value={life.h} color="var(--honey)" />
-              <StatRing label="学识" value={life.sm} color="var(--sage-blue)" />
-              <StatRing label="社交" value={life.so} color="var(--terracotta)" />
+              <StatRing label={t('timeline.health')} value={life.hl} color={life.hl < 30 ? 'var(--terracotta)' : 'var(--pine)'} tierHigh={t('common.statHigh')} tierMid={t('common.statMid')} tierLow={t('common.statLow')} />
+              <StatRing label={t('timeline.happiness')} value={life.h} color="var(--honey)" tierHigh={t('common.statHigh')} tierMid={t('common.statMid')} tierLow={t('common.statLow')} />
+              <StatRing label={t('timeline.knowledge')} value={life.sm} color="var(--sage-blue)" tierHigh={t('common.statHigh')} tierMid={t('common.statMid')} tierLow={t('common.statLow')} />
+              <StatRing label={t('timeline.social')} value={life.so} color="var(--terracotta)" tierHigh={t('common.statHigh')} tierMid={t('common.statMid')} tierLow={t('common.statLow')} />
             </div>
 
             {(() => {
@@ -547,7 +529,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               return (
                 <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed var(--rule)', display: 'flex', flexDirection: 'column', gap: 5 }}>
                   <div className="affinity-bar-wrap" style={{ fontSize: '0.73rem' }}>
-                    <span style={{ minWidth: 32, color: 'var(--muted)' }}>压力</span>
+                    <span style={{ minWidth: 44, color: 'var(--muted)' }}>{t('timelineExtra.stress')}</span>
                     <div className="affinity-track">
                       <div
                         className="affinity-fill"
@@ -560,7 +542,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                     <span style={{ fontFamily: 'var(--font-mono)', minWidth: 22, textAlign: 'right' }}>{vit.stress}</span>
                   </div>
                   <div className="affinity-bar-wrap" style={{ fontSize: '0.73rem' }}>
-                    <span style={{ minWidth: 32, color: 'var(--muted)' }}>疲劳</span>
+                    <span style={{ minWidth: 44, color: 'var(--muted)' }}>{t('timelineExtra.fatigue')}</span>
                     <div className="affinity-track">
                       <div
                         className="affinity-fill"
@@ -573,7 +555,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                     <span style={{ fontFamily: 'var(--font-mono)', minWidth: 22, textAlign: 'right' }}>{vit.fatigue}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.71rem', color: 'var(--muted)', marginTop: 2 }}>
-                    <span>{macro.regimeLabel}</span>
+                    <span>{t(`macro.${macro.regime}`)}</span>
                     <span style={{ fontFamily: 'var(--font-mono)' }}>
                       {macro.inflationRate >= 0 ? '+' : ''}
                       {(macro.inflationRate * 100).toFixed(1)}% · CPI {macro.cpiIndex.toFixed(2)}
@@ -585,10 +567,10 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
 
             {showStatExplain && (
               <div style={{ marginTop: 10, fontSize: '0.73rem', color: 'var(--muted)', lineHeight: 1.6 }}>
-                <div>• 健康（松绿）：随年龄自然变化，低于 30 会显著抬高死亡风险。</div>
-                <div>• 幸福（暖琥珀）：受国家基准、家庭、财务与亲密关系共同牵引。</div>
-                <div>• 学识（雾蓝）：同龄人相对认知排位，停止学习会缓慢滑落。</div>
-                <div>• 社交（陶橙）：亲友支持网络，远迁与丧亲会带来波动。</div>
+                <div>{t('timelineExtra.explainHealth')}</div>
+                <div>{t('timelineExtra.explainHappiness')}</div>
+                <div>{t('timelineExtra.explainKnowledge')}</div>
+                <div>{t('timelineExtra.explainSocial')}</div>
               </div>
             )}
           </section>
@@ -596,7 +578,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           {/* 3. Wallet & Skills Note Card */}
           <section className="paper-card panel-card">
             <div className="panel-title">
-              <span>钱包与资产</span>
+              <span>{t('timelineExtra.walletTitle')}</span>
               <button
                 type="button"
                 className="btn btn--pine btn--xs"
@@ -605,27 +587,27 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                   setActiveTab('life');
                 }}
               >
-                打理资产
+                {t('timelineExtra.manageAssets')}
               </button>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div className="finance-row">
-                <span style={{ color: 'var(--muted)' }}>总净资产 ({currency})</span>
+                <span style={{ color: 'var(--muted)' }}>{t('timelineExtra.totalNetWorth', { currency })}</span>
                 <span className="finance-val" style={{ color: computeTotalNetWorth(life) < 0 ? 'var(--terracotta)' : 'var(--ink)' }}>
                   {formatMoney(computeTotalNetWorth(life), currency)}
                 </span>
               </div>
               <div className="finance-row">
-                <span style={{ color: 'var(--muted)' }}>可用现金</span>
+                <span style={{ color: 'var(--muted)' }}>{t('timelineExtra.availableCash')}</span>
                 <span className="finance-val">
                   {formatMoney(life.money, currency)}
                 </span>
               </div>
               <div className="finance-row">
-                <span style={{ color: 'var(--muted)' }}>年收入估值</span>
+                <span style={{ color: 'var(--muted)' }}>{t('timelineExtra.annualIncomeEst')}</span>
                 <span className="finance-val">
-                  {life.income > 0 ? `${formatMoney(life.income, currency)}/年` : '无收入'}
+                  {life.income > 0 ? `${formatMoney(life.income, currency)}${t('common.perYear')}` : t('common.noIncome')}
                 </span>
               </div>
               {life.activities &&
@@ -634,19 +616,19 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                   life.activities.vehicles.length > 0) && (
                   <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 2 }}>
                     {life.activities.businesses.length > 0 && (
-                      <span className="tag tag--honey">🏢 {life.activities.businesses.length}家企</span>
+                      <span className="tag tag--honey">{t('timelineExtra.bizBadge', { n: life.activities.businesses.length })}</span>
                     )}
                     {life.activities.properties.length > 0 && (
-                      <span className="tag tag--pine">🏠 {life.activities.properties.length}套房</span>
+                      <span className="tag tag--pine">{t('timelineExtra.propBadge', { n: life.activities.properties.length })}</span>
                     )}
                     {life.activities.vehicles.length > 0 && (
-                      <span className="tag">🚗 {life.activities.vehicles.length}辆车</span>
+                      <span className="tag">{t('timelineExtra.vehBadge', { n: life.activities.vehicles.length })}</span>
                     )}
                   </div>
                 )}
               {life.investments > 0 && (
                 <div className="finance-row">
-                  <span style={{ color: 'var(--muted)' }}>投资资产</span>
+                  <span style={{ color: 'var(--muted)' }}>{t('timelineExtra.investments')}</span>
                   <span className="finance-val" style={{ color: 'var(--pine)' }}>
                     {formatMoney(life.investments, currency)}
                   </span>
@@ -654,7 +636,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               )}
               {life.debt > 0 && (
                 <div className="finance-row">
-                  <span style={{ color: 'var(--muted)' }}>待偿负债</span>
+                  <span style={{ color: 'var(--muted)' }}>{t('timelineExtra.debt')}</span>
                   <span className="finance-val" style={{ color: 'var(--terracotta)' }}>
                     -{formatMoney(life.debt, currency)}
                   </span>
@@ -671,34 +653,34 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                   onClick={() => setShowCashflow((v) => !v)}
                   aria-expanded={showCashflow}
                 >
-                  {showCashflow ? '收起年度现金流明细 ▴' : '年度现金流明细 ▾'}
+                  {showCashflow ? t('timelineExtra.hideCashflow') : t('timelineExtra.showCashflow')}
                 </button>
                 {showCashflow && (
                   <div className="cashflow-box">
                     <div className="finance-row">
-                      <span style={{ color: 'var(--muted)' }}>住房</span>
-                      <span className="tag">{HOUSING_MODE_LABELS[life.cashflow.housingMode]}</span>
+                      <span style={{ color: 'var(--muted)' }}>{t('timelineExtra.housing')}</span>
+                      <span className="tag">{getHousingLabel(life.cashflow.housingMode)}</span>
                     </div>
                     <div className="finance-row">
-                      <span style={{ color: 'var(--muted)' }}>年收入</span>
+                      <span style={{ color: 'var(--muted)' }}>{t('timeline.annualIncome')}</span>
                       <span className="finance-val">+{formatMoney(life.cashflow.income, currency)}</span>
                     </div>
                     <div className="finance-row">
-                      <span style={{ color: 'var(--muted)' }}>居住支出</span>
+                      <span style={{ color: 'var(--muted)' }}>{t('timeline.housingExpenses')}</span>
                       <span className="finance-val">-{formatMoney(life.cashflow.housingCost, currency)}</span>
                     </div>
                     <div className="finance-row">
-                      <span style={{ color: 'var(--muted)' }}>基本生活</span>
+                      <span style={{ color: 'var(--muted)' }}>{t('timeline.livingExpenses')}</span>
                       <span className="finance-val">-{formatMoney(life.cashflow.livingCost, currency)}</span>
                     </div>
                     <div className="finance-row">
-                      <span style={{ color: 'var(--muted)' }}>医疗教育</span>
+                      <span style={{ color: 'var(--muted)' }}>{t('timelineExtra.medEduCost')}</span>
                       <span className="finance-val">
                         -{formatMoney(life.cashflow.medicalCost + life.cashflow.educationCost, currency)}
                       </span>
                     </div>
                     <div className="finance-row" style={{ borderTop: '1px solid var(--rule)', paddingTop: 4 }}>
-                      <strong>年度净结余</strong>
+                      <strong>{t('timeline.netSavings')}</strong>
                       <span
                         className="finance-val"
                         style={{ color: life.cashflow.netCashflow < 0 ? 'var(--terracotta)' : 'var(--pine)' }}
@@ -713,21 +695,21 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
             )}
 
             {life.career?.skills && (
-              <div className="skill-pills-grid" aria-label="四项核心技能">
+              <div className="skill-pills-grid" aria-label={t('timeline.skillsTitle')}>
                 <div className="skill-pill">
-                  <span style={{ color: 'var(--muted)' }}>语言</span>
+                  <span style={{ color: 'var(--muted)' }}>{t('timeline.skillLanguage')}</span>
                   <strong style={{ fontFamily: 'var(--font-mono)' }}>{Math.round(life.career.skills.language)}</strong>
                 </div>
                 <div className="skill-pill">
-                  <span style={{ color: 'var(--muted)' }}>手艺</span>
+                  <span style={{ color: 'var(--muted)' }}>{t('timeline.skillCraft')}</span>
                   <strong style={{ fontFamily: 'var(--font-mono)' }}>{Math.round(life.career.skills.craft)}</strong>
                 </div>
                 <div className="skill-pill">
-                  <span style={{ color: 'var(--muted)' }}>数字</span>
+                  <span style={{ color: 'var(--muted)' }}>{t('timeline.skillDigital')}</span>
                   <strong style={{ fontFamily: 'var(--font-mono)' }}>{Math.round(life.career.skills.digital)}</strong>
                 </div>
                 <div className="skill-pill">
-                  <span style={{ color: 'var(--muted)' }}>人脉</span>
+                  <span style={{ color: 'var(--muted)' }}>{t('timeline.skillNetwork')}</span>
                   <strong style={{ fontFamily: 'var(--font-mono)' }}>{Math.round(life.career.skills.network)}</strong>
                 </div>
               </div>
@@ -737,7 +719,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
           {/* 4. Friends & Family Sticky Notes */}
           <section className="paper-card panel-card">
             <div className="panel-title">
-              <span>亲友便利贴</span>
+              <span>{t('timelineExtra.relationsTitle')}</span>
               <span className="tag">{life.family.housingLabel}</span>
             </div>
 
@@ -768,7 +750,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                         <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>
                           {rel.name}
                           <span style={{ fontWeight: 400, color: 'var(--muted)', marginLeft: 5 }}>
-                            {ROLE_LABELS[rel.role]} · {rel.age}岁
+                            {getRoleLabel(rel.role)} · {rel.age}{t('timeline.ageSuffix')}
                           </span>
                         </span>
                         <button
@@ -777,7 +759,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                           disabled={interactedThisYear || !life.alive}
                           onClick={() => setExpandedRelationId(isOpen ? null : rel.id)}
                         >
-                          {interactedThisYear ? '已互动' : isOpen ? '收起' : '互动'}
+                          {interactedThisYear ? t('timelineExtra.interacted') : isOpen ? t('timelineExtra.collapse') : t('timeline.interact')}
                         </button>
                       </div>
                       <div className="affinity-bar-wrap">
@@ -792,7 +774,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                       </div>
                       {isOpen && !interactedThisYear && (
                         <div className="relation-actions-bar">
-                          {RELATION_BTNS.map((rb) => {
+                          {relationBtns.map((rb) => {
                             const supportCost =
                               rb.id === 'support'
                                 ? Math.max(10, Math.round(getEffectiveNominalPpp(life.country, life.year) * 0.05))
@@ -808,8 +790,8 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                                     setRelationFeedback({
                                       text:
                                         rb.id === 'support' && supportCost > 0
-                                          ? `可用现金不足以经济资助（需 ${formatMoney(supportCost, currency)}），可先选免费的问候、照料或沟通。`
-                                          : res.reason || '互动失败',
+                                          ? t('timelineExtra.supportLowCash', { cost: formatMoney(supportCost, currency) })
+                                          : res.reason || '',
                                       ok: false,
                                     });
                                     return;
@@ -821,7 +803,12 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                                   }
                                   const updatedRel = res.state.relations.find((r) => r.id === rel.id);
                                   setRelationFeedback({
-                                    text: `💚 已与${ROLE_LABELS[rel.role]} ${rel.name}完成「${rb.label}」，亲近度升至 ${Math.round(updatedRel?.affinity ?? rel.affinity)}，压力舒缓！`,
+                                    text: t('timelineExtra.interactSuccess', {
+                                      role: getRoleLabel(rel.role),
+                                      name: rel.name,
+                                      action: rb.label,
+                                      affinity: Math.round(updatedRel?.affinity ?? rel.affinity),
+                                    }),
                                     ok: true,
                                   });
                                   setExpandedRelationId(null);
@@ -838,26 +825,26 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                 })}
                 {life.relations.some((r) => !r.alive) && (
                   <div style={{ fontSize: '0.72rem', color: 'var(--muted-light)' }}>
-                    已故亲人：
+                    {t('timelineExtra.deceasedRelatives')}
                     {life.relations
                       .filter((r) => !r.alive)
-                      .map((r) => `${r.name}(${ROLE_LABELS[r.role]})`)
-                      .join('、')}
+                      .map((r) => `${r.name}(${getRoleLabel(r.role)})`)
+                      .join(', ')}
                   </div>
                 )}
               </div>
             ) : (
               <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
-                母亲：{life.family.mother.alive ? `${life.family.mother.age}岁` : '已故'} · 父亲：
-                {life.family.father.alive ? `${life.family.father.age}岁` : '已故'}
+                {t('birth.mother')}: {life.family.mother.alive ? `${life.family.mother.age}${t('timeline.ageSuffix')}` : t('common.deceased')} · {t('birth.father')}:{' '}
+                {life.family.father.alive ? `${life.family.father.age}${t('timeline.ageSuffix')}` : t('common.deceased')}
               </div>
             )}
           </section>
         </aside>
 
-        {/* RIGHT MAIN PAGE: 故事书页 (3 Clean Pill Tabs) */}
-        <main className="journal-main-page" aria-label="故事书页">
-          <nav className="story-tabs" role="tablist" aria-label="故事书页切换">
+        {/* RIGHT MAIN PAGE */}
+        <main className="journal-main-page" aria-label={t('timeline.tabStory')}>
+          <nav className="story-tabs" role="tablist" aria-label={t('timeline.tabStory')}>
             <button
               type="button"
               role="tab"
@@ -874,7 +861,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               aria-selected={activeTab === 'life'}
               onClick={() => setActiveTab('life')}
             >
-              💼 事业与生活
+              {t('timelineExtra.tabLife')}
             </button>
             <button
               type="button"
@@ -883,7 +870,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               aria-selected={activeTab === 'world'}
               onClick={() => setActiveTab('world')}
             >
-              🌐 平行世界
+              {t('timelineExtra.tabWorld')}
             </button>
             <button
               type="button"
@@ -953,8 +940,8 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                 <div className="postcard-caption-pill">
                   <span>📍</span>
                   <span>
-                    {life.year}年 · {life.country.name}
-                    {life.isUrban ? '城镇' : '乡村'} · {life.family.housingLabel}
+                    {life.year}{t('timeline.yearSuffix')} · {tCountry(life.country)}{' '}
+                    {life.isUrban ? t('common.urban') : t('common.rural')} · {life.family.housingLabel}
                   </span>
                 </div>
               </section>
@@ -967,24 +954,24 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontFamily: 'var(--font-serif)', fontWeight: 700, fontSize: '0.92rem' }}>
-                      ✎ 在 {life.age} 岁（{life.year}年）夹进一张随手记
+                      {t('timelineExtra.noteHeading', { age: life.age, year: life.year })}
                     </span>
                     <button type="button" className="btn btn--ghost btn--xs" onClick={() => setNoteOpen(false)}>
-                      取消
+                      {t('common.cancel')}
                     </button>
                   </div>
                   <textarea
                     className="editorial-textarea"
                     rows={2}
                     maxLength={200}
-                    placeholder="记下此刻的心情、感叹或给这一生的一句注脚…"
+                    placeholder={t('timelineExtra.notePlaceholder')}
                     value={noteDraft}
                     onChange={(e) => setNoteDraft(e.target.value)}
                     autoFocus
                   />
                   <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                     <button type="submit" className="btn btn--pine btn--sm" disabled={!noteDraft.trim()}>
-                      夹入手账
+                      {t('timelineExtra.noteSubmit')}
                     </button>
                   </div>
                 </form>
@@ -1010,11 +997,11 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                 />
               )}
 
-              <section className="paper-card journal-card" aria-label="人生手账时间轴">
+              <section className="paper-card journal-card" aria-label={t('timelineExtra.journalTitle')}>
                 <div className="panel-title">
-                  <span>岁月手账</span>
+                  <span>{t('timelineExtra.journalTitle')}</span>
                   <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
-                    点击 ☆ 贴上金色记忆贴纸 · 共 {life.logs.length} 笔
+                    {t('timelineExtra.journalHint', { n: life.logs.length })}
                   </span>
                 </div>
 
@@ -1026,14 +1013,14 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                       className={`journal-entry journal-entry--${isHeadline ? 'headline' : entry.kind}`}
                     >
                       <div className="journal-age-badge">
-                        <span className="journal-age">{entry.age}岁</span>
+                        <span className="journal-age">{entry.age}{t('timeline.ageSuffix')}</span>
                         <span className="journal-year">{entry.year}</span>
                       </div>
 
                       <div className="journal-body">
                         {isHeadline && (
                           <div className="editorial-kicker" style={{ color: 'var(--terracotta)', marginBottom: 2 }}>
-                            📰 {entry.year} · 世界剪报
+                            {t('timelineExtra.worldClipping', { year: entry.year })}
                           </div>
                         )}
                         {(entry.title || entry.tag || entry.source) && (
@@ -1041,7 +1028,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                             {entry.title && <span>{entry.title}</span>}
                             {entry.tag && <span className="tag">{entry.tag}</span>}
                             {entry.source && (
-                              <span className="citation-pill">资料 · {entry.source}</span>
+                              <span className="citation-pill">{t('timelineExtra.sourcePrefix')}{entry.source}</span>
                             )}
                           </div>
                         )}
@@ -1050,9 +1037,9 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
 
                         {entry.helpline && (
                           <div className="helpline-box">
-                            <span>如果你此刻感到难过或无助，请记得你可以随时寻求支持。</span>
+                            <span>{t('timelineExtra.helplineText')}</span>
                             <button type="button" className="btn btn--pine btn--xs" onClick={onOpenCare}>
-                              心里难受时
+                              {t('timelineExtra.helplineBtn')}
                             </button>
                           </div>
                         )}
@@ -1062,8 +1049,6 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                         type="button"
                         className={`star-btn ${entry.starred ? 'star-btn--active' : ''}`}
                         aria-pressed={Boolean(entry.starred)}
-                        aria-label={entry.starred ? '取消记忆贴纸' : '贴上金色记忆贴纸'}
-                        title={entry.starred ? '取消星标' : '标为重要记忆'}
                         onClick={() => onToggleStar(entry.id)}
                       >
                         {entry.starred ? '★' : '☆'}
@@ -1080,8 +1065,8 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <section className="paper-card panel-card">
                 <div className="panel-title">
-                  <span>百年生命印章格</span>
-                  <span className="editorial-kicker">一格 = 1年 · 悬停查看当年心境</span>
+                  <span>{t('timeline.lifeMapTitle')}</span>
+                  <span className="editorial-kicker">{t('timelineExtra.atlasOneCell')}</span>
                 </div>
                 <LifeMapGrid
                   snapshots={life.yearSnapshots}
@@ -1098,13 +1083,13 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
 
               <section className="paper-card panel-card">
                 <div className="panel-title">
-                  <span>同代人存活曲线</span>
-                  <span className="editorial-kicker">本地同龄组 vs 全球平均</span>
+                  <span>{t('timeline.survivalCurveTitle')}</span>
+                  <span className="editorial-kicker">{t('timelineExtra.curveVsGlobal')}</span>
                 </div>
                 <SurvivalCurveChart
                   points={survivalCurve}
                   currentAge={life.age}
-                  countryName={life.country.name}
+                  countryName={tCountry(life.country)}
                   sex={life.sex}
                   theme={resolvedTheme}
                 />
@@ -1112,13 +1097,13 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
 
               <section className="paper-card panel-card">
                 <div className="panel-title">
-                  <span>同秒降生的四位同伴（存活 {alivePeersCount}/{life.peers.length}）</span>
+                  <span>{t('timelineExtra.peersHeader', { alive: alivePeersCount, total: life.peers.length })}</span>
                   <button
                     type="button"
                     className="btn btn--pine btn--xs"
                     onClick={() => setPeerDrawerOpen(true)}
                   >
-                    展开详细生平 →
+                    {t('timelineExtra.peersExpand')}
                   </button>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
@@ -1139,12 +1124,12 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                             color: peer.alive ? 'var(--pine)' : 'var(--muted)',
                           }}
                         >
-                          {peer.alive ? `存活 · ${peer.age}岁` : `已逝 · ${peer.deathAge ?? peer.age}岁`}
+                          {peer.alive ? `${t('common.alive')} · ${peer.age}${t('timeline.ageSuffix')}` : `${t('common.deceased')} · ${peer.deathAge ?? peer.age}${t('timeline.ageSuffix')}`}
                         </span>
                       </div>
                       <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
-                        {peer.country.name} · {peer.isUrban ? '城镇' : '乡村'} · Q{peer.q} ·{' '}
-                        {peer.alive ? peer.occupation || EDU_LABELS[peer.education] : peer.deathCause ?? '离世'}
+                        {tCountry(peer.country)} · {peer.isUrban ? t('common.urban') : t('common.rural')} · Q{peer.q} ·{' '}
+                        {peer.alive ? peer.occupation || getEduLabel(peer.education) : peer.deathCause ?? t('common.deceased')}
                       </div>
                     </div>
                   ))}
@@ -1159,7 +1144,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               <div className="panel-title">
                 <span>
                   {c.flag ? `${c.flag} ` : ''}
-                  {c.name} · 20 项国情统计卡片
+                  {t('timelineExtra.country20Title', { country: tCountry(c) })}
                 </span>
                 {h && h.id !== c.id && (
                   <button
@@ -1168,7 +1153,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                     aria-pressed={compareHomeProfile}
                     onClick={() => setCompareHomeProfile((v) => !v)}
                   >
-                    {compareHomeProfile ? `已对照 ${h.name}` : `对照 ${h.name}`}
+                    {compareHomeProfile ? t('timelineExtra.comparingBtn', { country: tCountry(h) }) : t('timelineExtra.compareBtn', { country: tCountry(h) })}
                   </button>
                 )}
               </div>
@@ -1182,7 +1167,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                     </div>
                     {showHomeDiff && st.homeVal && (
                       <div style={{ fontSize: '0.7rem', color: 'var(--pine)', marginTop: 2 }}>
-                        {h?.name}：{st.homeVal}
+                        {h ? tCountry(h) : ''}: {st.homeVal}
                       </div>
                     )}
                   </div>
@@ -1193,23 +1178,23 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
         </main>
       </div>
 
-      {/* Floating Bottom Action Dock with Interactive 「今年重心」 Popover */}
-      <div className="floating-dock-wrap" aria-label="底部时间与重心控制坞">
+      {/* Floating Bottom Action Dock with Interactive Yearly Focus Popover */}
+      <div className="floating-dock-wrap" aria-label={t('timeline.speedTitle')}>
         {focusPopoverOpen && availableFocuses.length > 0 && (
-          <div className="focus-popover" role="dialog" aria-label="选择今年重心">
+          <div className="focus-popover" role="dialog" aria-label={t('timeline.focusPopoverTitle')}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <strong style={{ fontFamily: 'var(--font-serif)', fontSize: '0.92rem' }}>
-                选择今年的生活重心（{life.age}岁）
+                {t('timelineExtra.focusTitle', { age: life.age })}
               </strong>
               <button
                 type="button"
                 className="btn btn--ghost btn--xs"
                 onClick={() => setFocusPopoverOpen(false)}
               >
-                关闭 ✕
+                {t('nav.close')}
               </button>
             </div>
-            <div className="focus-chips" role="group" aria-label="重心列表">
+            <div className="focus-chips" role="group" aria-label={t('timeline.yearlyFocus')}>
               {availableFocuses.map((f) => (
                 <button
                   key={f.id}
@@ -1223,7 +1208,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                   }}
                 >
                   <span>
-                    {FOCUS_ICONS[f.id]} {f.label}
+                    {FOCUS_ICONS[f.id]} {getFocusLabel(f.id)}
                   </span>
                   <span className="focus-chip-hint">{f.shortTag}</span>
                 </button>
@@ -1295,7 +1280,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
                 aria-expanded={focusPopoverOpen}
                 onClick={() => setFocusPopoverOpen((v) => !v)}
               >
-                {FOCUS_ICONS[currentFocusDef.id]} {t('timeline.yearlyFocus')}：{currentFocusDef.label} ▴
+                {FOCUS_ICONS[currentFocusDef.id]} {t('timeline.yearlyFocus')}: {getFocusLabel(currentFocusDef.id)} ▴
               </button>
             )}
           </div>

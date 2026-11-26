@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type {
   CountryData,
   DisplayCurrency,
-  EducationLevel,
   LifeState,
 } from '../types/game';
 import { getDailyChoiceDistribution } from '../engine';
@@ -29,15 +28,6 @@ interface EpilogueScreenProps {
   onOpenArchive: () => void;
   onOpenDynasty?: () => void;
 }
-
-const EDU_LABELS: Record<EducationLevel, string> = {
-  none: '未受正规教育',
-  primary: '小学',
-  secondary: '初中',
-  highschool: '高中',
-  university: '大学本科',
-  postgrad: '研究生',
-};
 
 export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
   life,
@@ -124,17 +114,17 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
 
   const axes = grainResult
     ? [
-        { left: '陪伴', right: '事业', val: grainResult.scores.pw },
-        { left: '故土', right: '漂泊', val: grainResult.scores.rf },
-        { left: '平静', right: '浪潮', val: grainResult.scores.cv },
-        { left: '当下', right: '长远', val: grainResult.scores.tm },
+        { left: t('epilogueExtra.axisCompanion'), right: t('epilogueExtra.axisCareer'), val: grainResult.scores.pw },
+        { left: t('epilogueExtra.axisRoots'), right: t('epilogueExtra.axisWander'), val: grainResult.scores.rf },
+        { left: t('epilogueExtra.axisCalm'), right: t('epilogueExtra.axisWave'), val: grainResult.scores.cv },
+        { left: t('epilogueExtra.axisNow'), right: t('epilogueExtra.axisLong'), val: grainResult.scores.tm },
       ]
     : [];
 
   return (
-    <main className="epilogue-screen" aria-label="人生纪念册尾声">
+    <main className="epilogue-screen" aria-label={t('epilogue.epilogueTitle')}>
       {/* Top Pill Navigation */}
-      <nav className="screen-back-bar" aria-label="页面导航">
+      <nav className="screen-back-bar" aria-label={t('nav.returnHome')}>
         <button type="button" className="btn btn--secondary btn--sm" onClick={onReturnHome}>
           {t('nav.returnHome')}
         </button>
@@ -150,12 +140,12 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
         <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.92rem', color: 'var(--ink-soft)', marginBottom: 10 }}>
           {life.birthYear} — {life.year} · {t('epilogue.ageAtDeath', { age: life.age })} ·{' '}
           {life.country.flag ? `${life.country.flag} ` : ''}
-          {tCountry(life.country)}（{life.isUrban ? '城镇' : '乡村'} · Q{life.q}）
+          {tCountry(life.country)} ({life.isUrban ? t('common.urban') : t('common.rural')} · Q{life.q})
         </div>
         <p style={{ fontFamily: 'var(--font-serif)', fontSize: '0.94rem', color: 'var(--muted)', maxWidth: 520, margin: '0 auto', lineHeight: 1.75 }}>
           {life.isPeacefulSleep
-            ? '在漫长岁月洗尽铅华之后，于睡梦中平静安详地走完了这一生。'
-            : `终因：${life.deathCause ?? '自然离世'}`}
+            ? t('epilogueExtra.peacefulDeath')
+            : `${t('epilogueExtra.causePrefix')}${life.deathCause ?? t('common.deceased')}`}
           {life.deathDescription && !life.isPeacefulSleep && (
             <>
               <br />
@@ -180,22 +170,22 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
 
       {/* Family Lineage Chain */}
       {life.generation > 1 && life.ancestors && life.ancestors.length > 0 && (
-        <section className="paper-card panel-card" aria-label="家族代际谱系">
+        <section className="paper-card panel-card" aria-label={t('epilogueExtra.lineageTitle')}>
           <div className="panel-title">
-            <span>家族代际谱系</span>
-            <span className="tag tag--honey">第 {life.generation} 代</span>
+            <span>{t('epilogueExtra.lineageTitle')}</span>
+            <span className="tag tag--honey">{t('common.genBadge', { n: life.generation })}</span>
           </div>
           <div className="lineage-chain">
             {life.ancestors.map((anc, idx) => (
               <React.Fragment key={`${anc.generation}-${idx}`}>
                 <span className="lineage-node">
-                  第{anc.generation}代 {anc.name}（{anc.birthYear} · {anc.deathAge}岁）
+                  {t('common.genBadge', { n: anc.generation })} {anc.name} ({anc.birthYear} · {anc.deathAge}{t('timeline.ageSuffix')})
                 </span>
                 <span style={{ color: 'var(--muted)' }}>→</span>
               </React.Fragment>
             ))}
             <span className="lineage-node lineage-node--current">
-              第{life.generation}代 {life.name}（{life.birthYear} · {life.age}岁）
+              {t('common.genBadge', { n: life.generation })} {life.name} ({life.birthYear} · {life.age}{t('timeline.ageSuffix')})
             </span>
           </div>
         </section>
@@ -203,8 +193,8 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
 
       {/* Centered Framed Grain Flower & 16 Grains Literary Card */}
       {grainResult && (
-        <section className="paper-card grain-showcase" aria-label="人生之花与人生纹理">
-          <span className="tag tag--pine">🌸 人生之花 · THE GRAIN OF LIFE</span>
+        <section className="paper-card grain-showcase" aria-label={t('epilogue.grainFlowerTitle')}>
+          <span className="tag tag--pine">{t('epilogueExtra.grainBadge')}</span>
           <div
             style={{
               padding: 14,
@@ -221,7 +211,7 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
           </div>
           <p className="grain-essay">{grainResult.grain.essay}</p>
 
-          <div className="axes-grid" aria-label="人生四维纹理坐标">
+          <div className="axes-grid" aria-label={t('epilogue.grainFlowerTitle')}>
             {axes.map((ax) => {
               const pct = Math.max(4, Math.min(96, 50 - ax.val * 0.45));
               return (
@@ -242,11 +232,11 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
       )}
 
       {/* Miniature 10x10 Life Map Grid */}
-      <section className="paper-card panel-card" aria-label="这一生的百年印章格">
+      <section className="paper-card panel-card" aria-label={t('epilogueExtra.mapTitle')}>
         <div className="panel-title">
-          <span>这一生的百年印章格</span>
+          <span>{t('epilogueExtra.mapTitle')}</span>
           <span className="tag">
-            {EDU_LABELS[life.education]} · {life.occupation || '平民'}
+            {t(`common.edu_${life.education}`)} · {life.occupation || t('epilogueExtra.commoner')}
           </span>
         </div>
         <LifeMapGrid
@@ -264,19 +254,19 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
 
       {/* Folded-Corner Note Cards for Unlived Branches */}
       {life.unlivedBranches.length > 0 && (
-        <section className="paper-card panel-card" aria-label="未曾活过的人生">
+        <section className="paper-card panel-card" aria-label={t('epilogue.unlivedLivesTitle')}>
           <div className="panel-title">
-            <span>未曾活过的人生 · 折角便签</span>
+            <span>{t('epilogueExtra.unlivedTitle')}</span>
             <span className="editorial-kicker">THE ROAD NOT TAKEN</span>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
             {life.unlivedBranches.map((br, idx) => (
               <div key={idx} className="unlived-card">
                 <div style={{ fontSize: '0.74rem', color: 'var(--muted)', marginBottom: 4 }}>
-                  {br.age} 岁 · {br.decisionTitle} · 当年你选了「{br.chosenLabel}」
+                  {t('epilogueExtra.chosenThen', { age: br.age, title: br.decisionTitle, label: br.chosenLabel })}
                 </div>
                 <div style={{ fontFamily: 'var(--font-serif)', fontWeight: 600, fontSize: '0.92rem', marginBottom: 4, color: 'var(--pine)' }}>
-                  如果当年选了「{br.alternateLabel}」：
+                  {t('epilogueExtra.ifChosenAlt', { label: br.alternateLabel })}
                 </div>
                 <p style={{ fontSize: '0.84rem', color: 'var(--ink-soft)', lineHeight: 1.68 }}>
                   {br.vignette}
@@ -289,9 +279,9 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
 
       {/* Daily Challenge Choice Comparison */}
       {dailyDistributions.length > 0 && (
-        <section className="paper-card panel-card" aria-label="今日同命人抉择分布对照">
+        <section className="paper-card panel-card" aria-label={t('epilogueExtra.dailyCompareTitle')}>
           <div className="panel-title">
-            <span>今日同命人 · 众人的选择对照</span>
+            <span>{t('epilogueExtra.dailyCompareTitle')}</span>
             <span className="tag tag--terracotta">DAILY CHALLENGE</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -299,10 +289,10 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
               <div key={idx}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: 4 }}>
                   <span>
-                    <strong>{d.age}岁 · {d.title}</strong>（你选了：{d.chosenLabel}）
+                    <strong>{d.age}{t('timeline.ageSuffix')} · {d.title}</strong> ({d.chosenLabel})
                   </span>
                   <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--terracotta)' }}>
-                    {d.chosenPct}% 同命人与你相同
+                    {t('epilogueExtra.samePct', { pct: d.chosenPct })}
                   </span>
                 </div>
                 <div className="progress-track">
@@ -316,15 +306,15 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
 
       {/* Starred Memories & Milestone Reflections */}
       {(starredLogs.length > 0 || milestoneEntries.length > 0) && (
-        <section className="paper-card panel-card" aria-label="被留下的记忆与沉思">
+        <section className="paper-card panel-card" aria-label={t('epilogueExtra.starredTitle')}>
           <div className="panel-title">
-            <span>被你贴上星标的记忆</span>
+            <span>{t('epilogueExtra.starredTitle')}</span>
             <span className="editorial-kicker">KEEPSAKE NOTES</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {milestoneEntries.map(([ageStr, ans]) => (
               <div key={`m-${ageStr}`} style={{ fontSize: '0.88rem' }}>
-                <span className="tag tag--pine" style={{ marginRight: 8 }}>{ageStr}岁</span>
+                <span className="tag tag--pine" style={{ marginRight: 8 }}>{ageStr}{t('timeline.ageSuffix')}</span>
                 <span style={{ fontFamily: 'var(--font-serif)' }}>“{ans.quote}”</span>
               </div>
             ))}
@@ -332,7 +322,7 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
               <div key={log.id} style={{ fontSize: '0.86rem', color: 'var(--ink-soft)' }}>
                 <span style={{ color: 'var(--honey)', marginRight: 6 }}>★</span>
                 <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--muted)', marginRight: 8 }}>
-                  {log.age}岁
+                  {log.age}{t('timeline.ageSuffix')}
                 </span>
                 {log.text}
               </div>
@@ -342,9 +332,9 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
       )}
 
       {/* Farewell Note & Enshrine to Memorial Garden */}
-      <section className="paper-card bento-tile--pine panel-card" aria-label="安放至追思花园">
+      <section className="paper-card bento-tile--pine panel-card" aria-label={t('epilogue.enshrineButton')}>
         <div className="panel-title">
-          <span>写一句临别寄语 · 安放至追思花园</span>
+          <span>{t('epilogue.enshrineButton')}</span>
           <span className="editorial-kicker">MEMORIAL GARDEN</span>
         </div>
         <form onSubmit={handleEnshrineSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -352,7 +342,7 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
             className="editorial-textarea"
             rows={2}
             maxLength={160}
-            placeholder="为这一生留下一句临别的话，安放在追思馆中供后来者轻声阅读…"
+            placeholder={t('epilogue.farewellPlaceholder')}
             value={farewell}
             disabled={enshrined}
             onChange={(e) => setFarewell(e.target.value)}
@@ -377,7 +367,7 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
       {/* Final Comparison with the 4 Global Peers */}
       <section className="paper-card panel-card" aria-label="同秒同伴结局对照">
         <div className="panel-title">
-          <span>同秒降生的四位同伴</span>
+          <span>{t('birth.sameSecondPeers')}</span>
           <span className="editorial-kicker">COMPANIONS</span>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
@@ -386,14 +376,14 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
                 <strong>
                   {peer.country.flag ? `${peer.country.flag} ` : ''}
-                  {peer.name}（{peer.country.name}）
+                  {peer.name} ({tCountry(peer.country)})
                 </strong>
                 <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', color: peer.alive ? 'var(--pine)' : 'var(--muted)' }}>
-                  {peer.alive ? `仍在世 · ${peer.age}岁` : `享年 ${peer.deathAge ?? peer.age}岁`}
+                  {peer.alive ? `${t('common.alive')} · ${peer.age}${t('timeline.ageSuffix')}` : t('epilogue.ageAtDeath', { age: peer.deathAge ?? peer.age })}
                 </span>
               </div>
               <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
-                Q{peer.q} · {EDU_LABELS[peer.education]}
+                Q{peer.q} · {t(`common.edu_${peer.education}`)}
                 {peer.occupation ? ` · ${peer.occupation}` : ''}
                 {!peer.alive && peer.deathCause ? ` · ${peer.deathCause}` : ''}
               </div>
@@ -403,22 +393,22 @@ export const EpilogueScreen: React.FC<EpilogueScreenProps> = ({
       </section>
 
       {/* Generational Dynasty Succession Card */}
-      <section className="paper-card bento-tile--blush panel-card" aria-label="家族代际传承">
+      <section className="paper-card bento-tile--blush panel-card" aria-label={t('epilogue.heirButton')}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ fontSize: '1.2rem' }}>🌳</span>
               <strong style={{ fontFamily: 'var(--font-serif)', fontSize: '1.06rem' }}>
-                {dynasty?.name || '家族传承'} · 开启第 {life.generation + 1} 代
+                {dynasty?.name || t('common.dynastyHall')} · {t('common.genBadge', { n: life.generation + 1 })}
               </strong>
               {dynasty?.totem && (
                 <span className="tag tag--honey">
-                  图腾声望 {dynasty.totem.prestige} pt
+                  {t('dynasty.prestige', { n: dynasty.totem.prestige })}
                 </span>
               )}
             </div>
             <div style={{ fontSize: '0.8rem', color: 'var(--muted)', marginTop: 3 }}>
-              一代接着一代延续香火。选择一位后代接棒家族大印，承接姓氏、家族金库底蕴与传家宝。
+              {t('epilogue.heirSubtitle')}
             </div>
           </div>
 

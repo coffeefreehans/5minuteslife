@@ -8,6 +8,7 @@ import {
   saveDynasty,
 } from '../engine/dynasty';
 import { DynastyTotemSVG, DynastyTreeGraph } from './visuals';
+import { useI18n } from '../i18n';
 
 interface DynastyModalProps {
   open: boolean;
@@ -28,6 +29,7 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
   onClose,
   onUpdateDynasty,
 }) => {
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<DynastyTab>('tree');
   const [currentDynasty, setCurrentDynasty] = useState<DynastyState | null>(dynasty);
 
@@ -92,19 +94,19 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
           <div>
             <h2 style={{ fontSize: '1.24rem', display: 'flex', alignItems: 'center', gap: 8 }}>
               <span>🌳</span>
-              <span>{currentDynasty.name} · 宗祠与历代族谱</span>
+              <span>{t('dynasty.modalTitle', { name: currentDynasty.name })}</span>
             </h2>
             <div className="editorial-kicker">
-              DYNASTY LEGACY & ANCESTRAL SHRINE · 第 {currentDynasty.currentGeneration} 代传承 · {currentRank.badge}
+              {t('dynasty.kicker', { gen: currentDynasty.currentGeneration, badge: currentRank.badge })}
             </div>
           </div>
           <button
             type="button"
             className="btn btn--secondary btn--sm"
             onClick={onClose}
-            aria-label="关闭窗口"
+            aria-label={t('nav.close')}
           >
-            关闭 ✕
+            {t('nav.close')}
           </button>
         </header>
 
@@ -124,7 +126,7 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
             onClick={() => setActiveTab('tree')}
             style={{ padding: '8px 16px', fontSize: '0.88rem' }}
           >
-            🌲 历代族谱世系树 ({currentDynasty.tree.length}人)
+            {t('dynasty.tabTree', { n: currentDynasty.tree.length })}
           </button>
           <button
             type="button"
@@ -132,7 +134,7 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
             onClick={() => setActiveTab('totem')}
             style={{ padding: '8px 16px', fontSize: '0.88rem' }}
           >
-            🛡️ 家族图腾与祖训
+            {t('dynasty.tabTotem')}
           </button>
           <button
             type="button"
@@ -141,8 +143,8 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
             style={{ padding: '8px 16px', fontSize: '0.88rem' }}
           >
             {currentDynasty.vault > 0
-              ? `🪙 宗祠信托金库 (${currentDynasty.heirlooms.length}件宝物)`
-              : `🧺 家传老物与储蓄 (${currentDynasty.heirlooms.length}件宝物)`}
+              ? t('dynasty.tabVault', { n: currentDynasty.heirlooms.length })
+              : t('dynasty.tabKeepsakes', { n: currentDynasty.heirlooms.length })}
           </button>
           <button
             type="button"
@@ -150,24 +152,28 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
             onClick={() => setActiveTab('fame')}
             style={{ padding: '8px 16px', fontSize: '0.88rem' }}
           >
-            🏆 历代先祖名人堂
+            {t('dynasty.tabFame')}
           </button>
         </div>
 
         {/* Modal Body */}
         <div className="modal-body" style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* TAB 1: 历代族谱长卷 */}
+          {/* TAB 1: Family Tree */}
           {activeTab === 'tree' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <div>
-                  <h3 style={{ fontSize: '1rem', margin: 0 }}>百年宗脉世系之树</h3>
+                  <h3 style={{ fontSize: '1rem', margin: 0 }}>{t('dynasty.treeTitle')}</h3>
                   <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: 2 }}>
-                    自始祖于 {currentDynasty.foundedYear} 年扎根 {currentDynasty.originCountryName} 以来，已绵延 {currentDynasty.currentGeneration} 代人。如树枝由上往下延展分叉，点击任意宗亲可查看生平碑铭。
+                    {t('dynasty.treeDesc', {
+                      year: currentDynasty.foundedYear,
+                      country: currentDynasty.originCountryName,
+                      gen: currentDynasty.currentGeneration,
+                    })}
                   </div>
                 </div>
                 <span className="tag tag--honey">
-                  累计宗族成员：{currentDynasty.tree.length} 人
+                  {t('dynasty.totalMembers', { n: currentDynasty.tree.length })}
                 </span>
               </div>
 
@@ -179,10 +185,9 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
             </div>
           )}
 
-          {/* TAB 2: 家族图腾与祖训 */}
+          {/* TAB 2: Totem & Motto */}
           {activeTab === 'totem' && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 18 }}>
-              {/* Left Column: Totem Display & Rank */}
               <div
                 style={{
                   display: 'flex',
@@ -202,11 +207,10 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
                   showDetails={true}
                 />
 
-                {/* Prestige Progress Bar */}
                 <div style={{ width: '100%', marginTop: 14 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--muted)', marginBottom: 4 }}>
-                    <span>当前阶位：{currentRank.title}</span>
-                    <span>声望 {currentDynasty.totem.prestige} pt</span>
+                    <span>{t('dynasty.currentRank', { rank: currentRank.title })}</span>
+                    <span>{t('dynasty.prestige', { n: currentDynasty.totem.prestige })}</span>
                   </div>
                   <div className="year-progress-track" style={{ height: 8 }}>
                     <div
@@ -218,14 +222,13 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
                     />
                   </div>
                   <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: 4, textAlign: 'center' }}>
-                    每代先祖的长寿、考入名校、创收与养育后代，都将为家族累积声望并晋升图腾阶位
+                    {t('dynasty.prestigeHint')}
                   </div>
                 </div>
 
-                {/* Choose Beast */}
                 <div style={{ width: '100%', marginTop: 16 }}>
                   <div style={{ fontSize: '0.82rem', fontWeight: 700, marginBottom: 8 }}>
-                    敕定家族图腾圣兽：
+                    {t('dynasty.chooseBeast')}
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
                     {TOTEM_BEASTS.map((b) => {
@@ -256,7 +259,6 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
                 </div>
               </div>
 
-              {/* Right Column: Family Motto */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div
                   style={{
@@ -268,8 +270,8 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span className="tag tag--pine">当前家训 · {currentMotto.name}</span>
-                    <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>代代相承铭志</span>
+                    <span className="tag tag--pine">{t('dynasty.currentMotto', { name: currentMotto.name })}</span>
+                    <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>{t('dynasty.mottoPassDown')}</span>
                   </div>
                   <blockquote
                     style={{
@@ -284,13 +286,13 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
                     “{currentMotto.mottoText}”
                   </blockquote>
                   <div style={{ fontSize: '0.78rem', color: 'var(--forest)', fontWeight: 600 }}>
-                    ✨ 家族庇佑：{currentMotto.buffSummary}
+                    {t('dynasty.dynastyBlessing', { buff: currentMotto.buffSummary })}
                   </div>
                 </div>
 
                 <div>
                   <div style={{ fontSize: '0.84rem', fontWeight: 700, marginBottom: 8 }}>
-                    选择或更替传世祖训：
+                    {t('dynasty.chooseMotto')}
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {FAMILY_MOTTOS.map((m) => {
@@ -315,7 +317,7 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
                             <strong style={{ fontSize: '0.88rem', color: 'var(--ink)' }}>{m.name}</strong>
-                            {isSelected && <span style={{ color: 'var(--forest)', fontWeight: 800 }}>✓ 当前立训</span>}
+                            {isSelected && <span style={{ color: 'var(--forest)', fontWeight: 800 }}>{t('dynasty.activeMotto')}</span>}
                           </div>
                           <div style={{ fontSize: '0.76rem', color: 'var(--muted)', marginTop: 2 }}>
                             {m.buffSummary}
@@ -329,10 +331,9 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
             </div>
           )}
 
-          {/* TAB 3: 宗祠金库与传家宝 */}
+          {/* TAB 3: Vault & Heirlooms */}
           {activeTab === 'vault' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {/* Tiered Vault Banner */}
               {currentDynasty.vault > 0 ? (
                 <div
                   style={{
@@ -355,12 +356,12 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
                       <span style={{ fontSize: '0.84rem', color: 'var(--muted)', fontWeight: 400 }}>USD (PPP)</span>
                     </h3>
                     <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
-                      豪门世家专属法律信托金库：历代注资隔离，抵御本国高额遗产税并为后代提供永续起航护航。
+                      {t('dynasty.vaultDesc')}
                     </div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
                     <span className="tag tag--honey" style={{ fontSize: '0.82rem' }}>
-                      ✨ 家族信托已激活
+                      {t('dynasty.trustActive')}
                     </span>
                   </div>
                 </div>
@@ -382,29 +383,28 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
                   <div>
                     <div className="editorial-kicker" style={{ color: 'var(--forest)' }}>HOUSEHOLD KEEPSAKES & SAVINGS</div>
                     <h3 style={{ fontSize: '1.15rem', margin: '4px 0', color: 'var(--ink)' }}>
-                      🧺 寒门草创 · 家传老物与散碎私房
+                      {t('dynasty.keepsakesTitle')}
                     </h3>
                     <div style={{ fontSize: '0.78rem', color: 'var(--ink-soft)', lineHeight: 1.6 }}>
-                      平民百姓自食其力，暂无专属家族信托。先辈离世留存积蓄<strong>全额按亲疏直接分给子女</strong>。<br />
+                      {t('dynasty.keepsakesDesc')}<br />
                       <span style={{ color: 'var(--muted)' }}>
-                        ✦ 信托金库解锁条件：某一世留存净资产达 $50,000 USD (PPP) 或晋升为望族，方可出资设立专属宗族信托公金。
+                        {t('dynasty.keepsakesUnlock')}
                       </span>
                     </div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
                     <span className="tag tag--ghost" style={{ fontSize: '0.8rem' }}>
-                      平民全额分家制
+                      {t('dynasty.commonerSplit')}
                     </span>
                   </div>
                 </div>
               )}
 
-              {/* Heirlooms Grid */}
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                  <h4 style={{ fontSize: '0.96rem', margin: 0 }}>传家重宝与家族圣遗物</h4>
+                  <h4 style={{ fontSize: '0.96rem', margin: 0 }}>{t('dynasty.heirloomsTitle')}</h4>
                   <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
-                    随着代际繁衍自然解锁与淬炼
+                    {t('dynasty.heirloomsHint')}
                   </span>
                 </div>
 
@@ -429,7 +429,7 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
                           {hl.name}
                         </strong>
                         <span className="tag tag--terracotta" style={{ fontSize: '0.7rem' }}>
-                          第 {hl.generationAcquired} 代
+                          {t('common.genBadge', { n: hl.generationAcquired })}
                         </span>
                       </div>
                       <div style={{ fontSize: '0.76rem', color: 'var(--muted)', lineHeight: 1.5 }}>
@@ -445,20 +445,19 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
             </div>
           )}
 
-          {/* TAB 4: 历代先祖名人堂 */}
+          {/* TAB 4: Hall of Fame */}
           {activeTab === 'fame' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
-                记述本家族历史上立下不朽功业、在德行与成就上树立丰碑的杰出先祖。
+                {t('dynasty.fameDesc')}
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
-                {/* Longest Lived */}
                 <div className="paper-card" style={{ padding: 14 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                     <span style={{ fontSize: '1.4rem' }}>👴</span>
                     <div>
-                      <strong style={{ fontSize: '0.92rem' }}>最长寿先祖</strong>
+                      <strong style={{ fontSize: '0.92rem' }}>{t('dynasty.longestLived')}</strong>
                       <div className="editorial-kicker">LONGEST LIVED</div>
                     </div>
                   </div>
@@ -468,21 +467,19 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
                         {currentDynasty.hallOfFame.longestLived.name}
                       </div>
                       <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: 2 }}>
-                        第 {currentDynasty.hallOfFame.longestLived.gen} 代先祖 · 享年 {currentDynasty.hallOfFame.longestLived.age} 岁
-                        （{currentDynasty.hallOfFame.longestLived.countryName}）
+                        {t('dynasty.genAncestor', { gen: currentDynasty.hallOfFame.longestLived.gen })} · {t('epilogue.ageAtDeath', { age: currentDynasty.hallOfFame.longestLived.age })} ({currentDynasty.hallOfFame.longestLived.countryName})
                       </div>
                     </div>
                   ) : (
-                    <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>暂无记录</span>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>{t('dynasty.noRecord')}</span>
                   )}
                 </div>
 
-                {/* Wealthiest */}
                 <div className="paper-card" style={{ padding: 14 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                     <span style={{ fontSize: '1.4rem' }}>💰</span>
                     <div>
-                      <strong style={{ fontSize: '0.92rem' }}>最富有先祖</strong>
+                      <strong style={{ fontSize: '0.92rem' }}>{t('dynasty.wealthiest')}</strong>
                       <div className="editorial-kicker">WEALTHIEST PATRIARCH</div>
                     </div>
                   </div>
@@ -492,21 +489,19 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
                         {currentDynasty.hallOfFame.wealthiest.name}
                       </div>
                       <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: 2 }}>
-                        第 {currentDynasty.hallOfFame.wealthiest.gen} 代先祖 · 留存家产 ${currentDynasty.hallOfFame.wealthiest.wealth.toLocaleString('en-US')}
-                        （{currentDynasty.hallOfFame.wealthiest.countryName}）
+                        {t('dynasty.genAncestor', { gen: currentDynasty.hallOfFame.wealthiest.gen })} · ${currentDynasty.hallOfFame.wealthiest.wealth.toLocaleString('en-US')} ({currentDynasty.hallOfFame.wealthiest.countryName})
                       </div>
                     </div>
                   ) : (
-                    <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>暂无记录</span>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>{t('dynasty.noRecord')}</span>
                   )}
                 </div>
 
-                {/* Highest Education */}
                 <div className="paper-card" style={{ padding: 14 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                     <span style={{ fontSize: '1.4rem' }}>🎓</span>
                     <div>
-                      <strong style={{ fontSize: '0.92rem' }}>最高学识先祖</strong>
+                      <strong style={{ fontSize: '0.92rem' }}>{t('dynasty.highestEdu')}</strong>
                       <div className="editorial-kicker">HIGHEST SCHOLAR</div>
                     </div>
                   </div>
@@ -516,12 +511,11 @@ export const DynastyModal: React.FC<DynastyModalProps> = ({
                         {currentDynasty.hallOfFame.highestEdu.name}
                       </div>
                       <div style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: 2 }}>
-                        第 {currentDynasty.hallOfFame.highestEdu.gen} 代先祖 · 最高学阶：{currentDynasty.hallOfFame.highestEdu.edu}
-                        （{currentDynasty.hallOfFame.highestEdu.countryName}）
+                        {t('dynasty.genAncestor', { gen: currentDynasty.hallOfFame.highestEdu.gen })} · {currentDynasty.hallOfFame.highestEdu.edu} ({currentDynasty.hallOfFame.highestEdu.countryName})
                       </div>
                     </div>
                   ) : (
-                    <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>暂无记录</span>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>{t('dynasty.noRecord')}</span>
                   )}
                 </div>
               </div>

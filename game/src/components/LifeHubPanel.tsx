@@ -23,7 +23,6 @@ import {
   getAvailableChildPrograms,
   getBusinessStartupCost,
   getChildProgramCost,
-  getChildStageLabel,
   getEraNominalPpp,
   getLeisureCost,
   getMacroEconomyForYear,
@@ -46,6 +45,7 @@ import {
   VEHICLE_CATALOG,
   type ActivityActionResult,
 } from '../engine';
+import { useI18n } from '../i18n';
 
 export type LifeSubTab = 'career' | 'assets' | 'social';
 
@@ -68,6 +68,7 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
   onUpdateLife,
   onOpenLegacySpend,
 }) => {
+  const { t } = useI18n();
   const [subTab, setSubTab] = useState<LifeSubTab>(initialSubTab);
   const [feedback, setFeedback] = useState<{ text: string; mood: string } | null>(null);
   const [bizNameInput, setBizNameInput] = useState('');
@@ -121,10 +122,19 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
       const updated = await fetchOnlineMatchPool();
       setOnlineMatches(updated);
       setFeedback({
-        text: `已将「${child.name}」挂牌至平行世界跨服相亲角，其他玩家家族将可向其求婚联姻。`,
+        text: t('lifeHub.publishedMatchMsg', { name: child.name }),
         mood: 'milestone',
       });
     }
+  };
+
+  const getLocalizedChildStage = (age: number) => {
+    if (age <= 3) return t('lifeHub.stage_infant');
+    if (age <= 6) return t('lifeHub.stage_preschool');
+    if (age <= 12) return t('lifeHub.stage_school');
+    if (age <= 17) return t('lifeHub.stage_teen');
+    if (age <= 24) return t('lifeHub.stage_college');
+    return t('lifeHub.stage_adult');
   };
 
   const isMinor = life.age < 16;
@@ -140,31 +150,31 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
               className={`btn btn--sm ${subTab === 'career' ? 'btn--pine' : 'btn--secondary'}`}
               onClick={() => setSubTab('career')}
             >
-              💼 事业与创业
+              {t('lifeHub.tabCareer')}
             </button>
             <button
               type="button"
               className={`btn btn--sm ${subTab === 'assets' ? 'btn--pine' : 'btn--secondary'}`}
               onClick={() => setSubTab('assets')}
             >
-              🏠 房产与理财
+              {t('lifeHub.tabAssets')}
             </button>
             <button
               type="button"
               className={`btn btn--sm ${subTab === 'social' ? 'btn--pine' : 'btn--secondary'}`}
               onClick={() => setSubTab('social')}
             >
-              💖 婚恋与生活
+              {t('lifeHub.tabSocial')}
             </button>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: '0.76rem' }}>
-            <span className="tag tag--honey" title={`以2024年=1.00为基准，当年名义工资增速 ${(macro.wageGrowthRate * 100).toFixed(1)}%`}>
-              {macro.regimeLabel} {macro.inflationRate >= 0 ? '+' : ''}
+            <span className="tag tag--honey">
+              {t(`macro.${macro.regime}`)} {macro.inflationRate >= 0 ? '+' : ''}
               {(macro.inflationRate * 100).toFixed(1)}% · CPI {macro.cpiIndex.toFixed(2)}
             </span>
             {vit.jailYearsLeft > 0 && (
-              <span className="tag tag--terracotta">🚔 服刑中（余 {vit.jailYearsLeft} 年）</span>
+              <span className="tag tag--terracotta">{t('lifeHub.inJail', { n: vit.jailYearsLeft })}</span>
             )}
           </div>
         </div>
@@ -203,9 +213,9 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
               fontWeight: 600,
             }}
           >
-            🚨 身心危急副作用生效中：
-            {life.hl <= 20 && '【健康过低】工作与副业收益减半，继续透支将触发高额急诊住院甚至过劳猝死！'}
-            {life.h <= 20 && '【幸福见底】极易确诊重度抑郁症，职场绩效暴跌、伴侣疏离且无法继续强行加班！'}
+            {t('lifeHub.crisisWarning')}
+            {life.hl <= 20 && t('lifeHub.crisisLowHl')}
+            {life.h <= 20 && t('lifeHub.crisisLowH')}
           </div>
         )}
       </section>
@@ -216,34 +226,34 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
           {isMinor ? (
             <section className="paper-card panel-card">
               <div className="panel-title">
-                <span>🌱 成长阶段（{life.age} 岁）</span>
+                <span>{t('lifeHub.minorTitle', { age: life.age })}</span>
                 <span className="tag">{life.occupation}</span>
               </div>
               <p style={{ fontSize: '0.85rem', color: 'var(--muted)', lineHeight: 1.7, margin: '4px 0 0' }}>
-                你目前尚未满 16 周岁，主要重心在于学业、健康成长与探索兴趣。满 16 岁后将开放<strong>公开招聘求职与副业</strong>；满 18 岁后可正式<strong>自主开店、贷款创业并建立家族企业</strong>。
+                {t('lifeHub.minorDesc')}
               </p>
             </section>
           ) : (
             <>
               <section className="paper-card panel-card">
                 <div className="panel-title">
-                  <span>💼 在职表现 · {life.occupation}</span>
+                  <span>{t('lifeHub.workTitle', { job: life.occupation })}</span>
                   <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.82rem', color: 'var(--pine)' }}>
-                    年薪 {formatMoney(life.income, currency)} · 绩效 {act.workPerformance}/100
+                    {t('lifeHub.annualSalary', { salary: formatMoney(life.income, currency) })} · {t('lifeHub.performance', { perf: act.workPerformance })}
                   </span>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <button type="button" className="btn btn--secondary btn--sm" onClick={() => handleAction(performWorkAction(life, 'overtime', fmt))}>
-                    🔥 加班冲业绩
+                    {t('lifeHub.btnOvertime')}
                   </button>
                   <button type="button" className="btn btn--secondary btn--sm" onClick={() => handleAction(performWorkAction(life, 'slack', fmt))}>
-                    ☕ 带薪摸鱼减压
+                    {t('lifeHub.btnSlack')}
                   </button>
                   <button type="button" className="btn btn--pine btn--sm" onClick={() => handleAction(performWorkAction(life, 'raise', fmt))}>
-                    📈 申请加薪
+                    {t('lifeHub.btnRaise')}
                   </button>
                   <button type="button" className="btn btn--secondary btn--sm" onClick={() => handleAction(performWorkAction(life, 'side_hustle', fmt))}>
-                    🛵 业余副业赚外快
+                    {t('lifeHub.btnSideHustle')}
                   </button>
                 </div>
               </section>
@@ -251,10 +261,10 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
               {/* Owned Businesses & Startup */}
               <section className="paper-card panel-card">
                 <div className="panel-title">
-                  <span>🏢 自主创业与名下企业（{act.businesses.length} 家 · 可代际传承）</span>
+                  <span>{t('lifeHub.bizSectionTitle', { n: act.businesses.length })}</span>
                   <label style={{ fontSize: '0.76rem', color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
                     <input type="checkbox" checked={useBizLoan} onChange={(e) => setUseBizLoan(e.target.checked)} />
-                    25% 商业贷款创业
+                    {t('lifeHub.bizLoanCheck')}
                   </label>
                 </div>
 
@@ -268,10 +278,10 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                             <strong>
                               {tpl.icon} {biz.name}
                             </strong>
-                            <span className="tag tag--honey">Lv.{biz.level} · {biz.employees}人</span>
+                            <span className="tag tag--honey">Lv.{biz.level} · {t('lifeHub.bizEmployees', { n: biz.employees })}</span>
                           </div>
                           <div className="finance-row" style={{ fontSize: '0.78rem' }}>
-                            <span style={{ color: 'var(--muted)' }}>估值 / 上年净利</span>
+                            <span style={{ color: 'var(--muted)' }}>{t('lifeHub.bizValProfit')}</span>
                             <span className="finance-val">
                               {formatMoney(biz.valuation, currency)} /{' '}
                               <span style={{ color: biz.annualProfit >= 0 ? 'var(--pine)' : 'var(--terracotta)' }}>
@@ -281,19 +291,19 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                             </span>
                           </div>
                           <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 2 }}>
-                            <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(manageBusiness(life, biz.id, 'hire', fmt))}>+招人</button>
-                            <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(manageBusiness(life, biz.id, 'fire', fmt))}>-裁员</button>
-                            <button type="button" className="btn btn--pine btn--xs" onClick={() => handleAction(manageBusiness(life, biz.id, 'upgrade', fmt))}>扩建升级</button>
+                            <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(manageBusiness(life, biz.id, 'hire', fmt))}>{t('lifeHub.btnHire')}</button>
+                            <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(manageBusiness(life, biz.id, 'fire', fmt))}>{t('lifeHub.btnFire')}</button>
+                            <button type="button" className="btn btn--pine btn--xs" onClick={() => handleAction(manageBusiness(life, biz.id, 'upgrade', fmt))}>{t('lifeHub.btnUpgrade')}</button>
                             <select
                               value={biz.strategy}
                               onChange={(e) => handleAction(manageBusiness(life, biz.id, e.target.value as 'conservative' | 'balanced' | 'aggressive', fmt))}
                               style={{ fontSize: '0.72rem', padding: '2px 6px', borderRadius: 6, border: '1px solid var(--rule)', background: 'var(--paper)', color: 'var(--ink)' }}
                             >
-                              <option value="conservative">稳健守成</option>
-                              <option value="balanced">平衡发展</option>
-                              <option value="aggressive">激进扩张</option>
+                              <option value="conservative">{t('lifeHub.stratConservative')}</option>
+                              <option value="balanced">{t('lifeHub.stratBalanced')}</option>
+                              <option value="aggressive">{t('lifeHub.stratAggressive')}</option>
                             </select>
-                            <button type="button" className="btn btn--ghost btn--xs" style={{ color: 'var(--terracotta)' }} onClick={() => handleAction(manageBusiness(life, biz.id, 'sell', fmt))}>套现</button>
+                            <button type="button" className="btn btn--ghost btn--xs" style={{ color: 'var(--terracotta)' }} onClick={() => handleAction(manageBusiness(life, biz.id, 'sell', fmt))}>{t('lifeHub.btnSell')}</button>
                           </div>
                         </div>
                       );
@@ -308,7 +318,7 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                         type="text"
                         value={bizNameInput}
                         onChange={(e) => setBizNameInput(e.target.value)}
-                        placeholder="输入新公司/店铺名（留空将自动命名）"
+                        placeholder={t('lifeHub.bizNamePlaceholder')}
                         style={{ width: '100%', maxWidth: 320, padding: '6px 10px', borderRadius: 8, border: '1px solid var(--rule)', background: 'var(--paper)', color: 'var(--ink)', fontSize: '0.8rem' }}
                       />
                     </div>
@@ -319,8 +329,8 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                         return (
                           <div key={ind} className="country-stat-cell" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 8 }}>
                             <div>
-                              <div style={{ fontWeight: 700, fontSize: '0.84rem' }}>{tpl.icon} {tpl.label}</div>
-                              <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: 3 }}>{tpl.desc}</div>
+                              <div style={{ fontWeight: 700, fontSize: '0.84rem' }}>{tpl.icon} {t(`lifeHub.ind_${ind}`)}</div>
+                              <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: 3 }}>{t(`lifeHub.ind_${ind}_desc`)}</div>
                             </div>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                               <span className="finance-val" style={{ fontSize: '0.78rem', color: 'var(--terracotta)' }}>
@@ -334,7 +344,7 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                                   setBizNameInput('');
                                 }}
                               >
-                                注册开业
+                                {t('lifeHub.btnStartBiz')}
                               </button>
                             </div>
                           </div>
@@ -343,14 +353,14 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                     </div>
                   </>
                 ) : (
-                  <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>年满 18 岁后即可注册商事主体、开店办企。</div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>{t('lifeHub.adultOnlyBiz')}</div>
                 )}
               </section>
 
               {/* Job Board */}
               <section className="paper-card panel-card">
                 <div className="panel-title">
-                  <span>📋 招聘市场（按 {life.year} 年物价实时定价）</span>
+                  <span>{t('lifeHub.jobBoardTitle', { year: life.year })}</span>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 8 }}>
                   {jobListings.map((job) => (
@@ -359,11 +369,11 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                         <div style={{ fontWeight: 700, fontSize: '0.83rem' }}>{job.title}</div>
                         <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>{job.companyName} · {job.desc}</div>
                         <div className="finance-val" style={{ fontSize: '0.78rem', color: 'var(--pine)', marginTop: 2 }}>
-                          {formatMoney(job.annualSalary, currency)}/年
+                          {formatMoney(job.annualSalary, currency)}{t('common.perYear')}
                         </div>
                       </div>
                       <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(applyForJob(life, job, fmt))}>
-                        面试
+                        {t('lifeHub.btnApply')}
                       </button>
                     </div>
                   ))}
@@ -381,9 +391,9 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
           {life.debt > 0 && (
             <section className="paper-card panel-card" style={{ borderColor: 'rgba(181,65,60,0.35)' }}>
               <div className="panel-title">
-                <span>💳 待偿负债管理（年息 7%）</span>
+                <span>{t('lifeHub.debtTitle')}</span>
                 <strong style={{ color: 'var(--terracotta)', fontFamily: 'var(--font-mono)' }}>
-                  欠款 {fmt(life.debt)}
+                  {t('lifeHub.debtOwed', { amount: fmt(life.debt) })}
                 </strong>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -392,14 +402,14 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                   className="btn btn--secondary btn--xs"
                   onClick={() => handleAction(repayDebt(life, Math.max(100, Math.round(life.debt * 0.25)), fmt))}
                 >
-                  偿还 25% ({fmt(Math.max(100, Math.round(life.debt * 0.25)))})
+                  {t('lifeHub.repay25', { amount: fmt(Math.max(100, Math.round(life.debt * 0.25))) })}
                 </button>
                 <button
                   type="button"
                   className="btn btn--pine btn--xs"
                   onClick={() => handleAction(repayDebt(life, life.debt, fmt))}
                 >
-                  一次性结清全部负债 ({fmt(Math.min(life.money, life.debt))})
+                  {t('lifeHub.repayAll', { amount: fmt(Math.min(life.money, life.debt)) })}
                 </button>
               </div>
             </section>
@@ -408,14 +418,14 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
           {/* Real Estate */}
           <section className="paper-card panel-card">
             <div className="panel-title">
-              <span>🏠 房产市场与名下不动产（{act.properties.length} 套）</span>
+              <span>{t('lifeHub.propSectionTitle', { n: act.properties.length })}</span>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 <label style={{ fontSize: '0.75rem', color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
                   <input type="checkbox" checked={useMortgage} onChange={(e) => setUseMortgage(e.target.checked)} />
-                  三成首付按揭
+                  {t('lifeHub.mortgageCheck')}
                 </label>
                 <button type="button" className="btn btn--ghost btn--xs" onClick={onOpenLegacySpend}>
-                  更多生活支配 ↗
+                  {t('lifeHub.moreSpend')}
                 </button>
               </div>
             </div>
@@ -426,22 +436,22 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                   <div key={p.id} className="cashflow-box">
                     <div style={{ fontWeight: 700, fontSize: '0.84rem' }}>
                       {PROPERTY_CATALOG[p.type].icon} {p.name}
-                      {p.inheritedFrom && <span className="tag tag--honey" style={{ marginLeft: 6 }}>祖传</span>}
+                      {p.inheritedFrom && <span className="tag tag--honey" style={{ marginLeft: 6 }}>{t('lifeHub.inherited')}</span>}
                     </div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--muted)', margin: '3px 0 6px' }}>
-                      现值 <strong>{formatMoney(p.currentValue, currency)}</strong> · 年租 {formatMoney(p.annualRent, currency)}
+                      {t('lifeHub.propValue')} <strong>{formatMoney(p.currentValue, currency)}</strong> · {t('lifeHub.propRent')} {formatMoney(p.annualRent, currency)}
                       {p.mortgageRemaining && p.mortgageRemaining > 0 && (
                         <span style={{ color: 'var(--terracotta)', marginLeft: 6 }}>
-                          · 尚欠按揭 {fmt(p.mortgageRemaining)}
+                          · {t('lifeHub.propMortgageLeft', { amount: fmt(p.mortgageRemaining) })}
                         </span>
                       )}
                     </div>
                     <div style={{ display: 'flex', gap: 6 }}>
                       <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(togglePropertyRent(life, p.id, fmt))}>
-                        {p.isRented ? '收回自住' : '挂牌出租'}
+                        {p.isRented ? t('lifeHub.btnSelfUse') : t('lifeHub.btnRentOut')}
                       </button>
                       <button type="button" className="btn btn--ghost btn--xs" style={{ color: 'var(--terracotta)' }} onClick={() => handleAction(sellProperty(life, p.id, fmt))}>
-                        出售套现
+                        {t('lifeHub.btnSellProp')}
                       </button>
                     </div>
                   </div>
@@ -457,15 +467,15 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                   return (
                     <div key={pt} className="country-stat-cell" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 6 }}>
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: '0.82rem' }}>{tpl.icon} {tpl.label}</div>
-                        <div style={{ fontSize: '0.7rem', color: 'var(--muted)', marginTop: 2 }}>{tpl.desc}</div>
+                        <div style={{ fontWeight: 700, fontSize: '0.82rem' }}>{tpl.icon} {t(`lifeHub.prop_${pt}`)}</div>
+                        <div style={{ fontSize: '0.7rem', color: 'var(--muted)', marginTop: 2 }}>{t(`lifeHub.prop_${pt}_desc`)}</div>
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span className="finance-val" style={{ fontSize: '0.74rem', color: 'var(--pine)' }}>
-                          {useMortgage ? `首付 ${formatMoney(Math.round(price * 0.3), currency)}` : formatMoney(price, currency)}
+                          {useMortgage ? t('lifeHub.downPayment', { amount: formatMoney(Math.round(price * 0.3), currency) }) : formatMoney(price, currency)}
                         </span>
                         <button type="button" className="btn btn--primary btn--xs" onClick={() => handleAction(buyProperty(life, pt, useMortgage, fmt))}>
-                          购入
+                          {t('lifeHub.btnBuy')}
                         </button>
                       </div>
                     </div>
@@ -473,24 +483,24 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                 })}
               </div>
             ) : (
-              <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>年满 18 周岁后方可购置不动产。</div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>{t('lifeHub.adultOnlyProp')}</div>
             )}
           </section>
 
           {/* Securities Portfolio (16+) */}
           <section className="paper-card panel-card">
             <div className="panel-title">
-              <span>📊 金融证券账户（联动 {life.year} 年 CPI 通胀/通缩）</span>
+              <span>{t('lifeHub.portfolioTitle', { year: life.year })}</span>
             </div>
             {life.age < 16 ? (
-              <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>年满 16 周岁后方可开立个人银行大额存单、指数基金与股票账户。</div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>{t('lifeHub.minorPortfolio')}</div>
             ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
               {(
                 [
-                  { key: 'bankDeposit', label: '🏦 银行大额存单', desc: '稳健保本 · 利率随CPI浮动' },
-                  { key: 'indexFund', label: '📈 全球指数基金', desc: '长期抗通胀 · 稳健复利' },
-                  { key: 'growthStocks', label: '⚡ 科技成长股', desc: '联动平行世界风向 · 高波动' },
+                  { key: 'bankDeposit', label: t('lifeHub.portDeposit'), desc: t('lifeHub.portDepositDesc') },
+                  { key: 'indexFund', label: t('lifeHub.portIndex'), desc: t('lifeHub.portIndexDesc') },
+                  { key: 'growthStocks', label: t('lifeHub.portGrowth'), desc: t('lifeHub.portGrowthDesc') },
                 ] as const
               ).map((item) => {
                 const val = act.portfolio[item.key];
@@ -500,14 +510,14 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                     <div style={{ fontWeight: 700, fontSize: '0.83rem' }}>{item.label}</div>
                     <div style={{ fontSize: '0.71rem', color: 'var(--muted)' }}>{item.desc}</div>
                     <div className="finance-val" style={{ fontSize: '0.92rem', color: 'var(--pine)', margin: '6px 0' }}>
-                      持仓 {formatMoney(val, currency)}
+                      {t('lifeHub.holding', { amount: formatMoney(val, currency) })}
                     </div>
                     <div style={{ display: 'flex', gap: 6 }}>
                       <button type="button" className="btn btn--pine btn--xs" onClick={() => handleAction(tradePortfolio(life, item.key, unit, fmt))}>
-                        买入 +{formatMoney(unit, currency)}
+                        {t('lifeHub.btnBuyUnit', { amount: formatMoney(unit, currency) })}
                       </button>
                       <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(tradePortfolio(life, item.key, -val, fmt))}>
-                        赎回
+                        {t('lifeHub.btnRedeem')}
                       </button>
                     </div>
                   </div>
@@ -520,14 +530,14 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
           {life.age >= 16 && (
             <section className="paper-card panel-card">
               <div className="panel-title">
-                <span>🚗 个人车库与座驾展厅（{act.vehicles.length} 辆）</span>
+                <span>{t('lifeHub.garageTitle', { n: act.vehicles.length })}</span>
               </div>
               {act.vehicles.length > 0 && (
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
                   {act.vehicles.map((v) => (
                     <span key={v.id} className="tag" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                       {VEHICLE_CATALOG[v.type].icon} {v.name} ({formatMoney(v.currentValue, currency)})
-                      <button type="button" className="btn btn--ghost btn--xs" style={{ padding: '0 4px' }} onClick={() => handleAction(sellVehicle(life, v.id, fmt))}>卖</button>
+                      <button type="button" className="btn btn--ghost btn--xs" style={{ padding: '0 4px' }} onClick={() => handleAction(sellVehicle(life, v.id, fmt))}>{t('lifeHub.btnSellVeh')}</button>
                     </span>
                   ))}
                 </div>
@@ -539,10 +549,10 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                   return (
                     <div key={vt} className="country-stat-cell" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: '0.8rem' }}>{tpl.icon} {tpl.label}</div>
+                        <div style={{ fontWeight: 700, fontSize: '0.8rem' }}>{tpl.icon} {t(`lifeHub.veh_${vt}`)}</div>
                         <div className="finance-val" style={{ fontSize: '0.73rem', color: 'var(--muted)' }}>{formatMoney(price, currency)}</div>
                       </div>
-                      <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(buyVehicle(life, vt, fmt))}>提车</button>
+                      <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(buyVehicle(life, vt, fmt))}>{t('lifeHub.btnBuyVeh')}</button>
                     </div>
                   );
                 })}
@@ -559,17 +569,17 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
           {life.age >= 16 && (
             <section className="paper-card panel-card">
               <div className="panel-title">
-                <span>💖 婚恋伴侣与跨服联姻</span>
+                <span>{t('lifeHub.romanceTitle')}</span>
                 {!act.partner && (
                   <button
                     type="button"
                     className="btn btn--secondary btn--xs"
                     onClick={() => {
                       setCandidates(generateDatingCandidates(life, onlineMatches));
-                      setFeedback({ text: '已为你刷新一批本地与跨服世家候选对象。', mood: 'neutral' });
+                      setFeedback({ text: t('lifeHub.refreshedCandMsg'), mood: 'neutral' });
                     }}
                   >
-                    🔄 换一批对象
+                    {t('lifeHub.btnRefreshCand')}
                   </button>
                 )}
               </div>
@@ -578,9 +588,9 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                 <div className="cashflow-box" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                     <div>
-                      <strong>{act.partner.name} ({act.partner.age}岁 · {act.partner.occupation})</strong>
+                      <strong>{act.partner.name} ({act.partner.age}{t('timeline.ageSuffix')} · {act.partner.occupation})</strong>
                       <span className="tag tag--honey" style={{ marginLeft: 8 }}>
-                        {act.partner.status === 'married' ? '💍 已婚' : act.partner.status === 'engaged' ? '💎 订婚' : '💕 恋爱中'}
+                        {act.partner.status === 'married' ? t('lifeHub.statusMarried') : act.partner.status === 'engaged' ? t('lifeHub.statusEngaged') : t('lifeHub.statusDating')}
                       </span>
                       {act.partner.isOnlineAlliance && (
                         <span className="tag tag--pine" style={{ marginLeft: 6 }}>🌐 {act.partner.onlineDynastyName}</span>
@@ -592,41 +602,41 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(interactWithPartner(life, 'date', fmt))}>
-                      🍷 约会 ({fmt(getPartnerActionCost(life, 'date'))})
+                      {t('lifeHub.btnDate', { cost: fmt(getPartnerActionCost(life, 'date')) })}
                     </button>
                     <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(interactWithPartner(life, 'gift', fmt))}>
-                      🎁 送礼 ({fmt(getPartnerActionCost(life, 'gift'))})
+                      {t('lifeHub.btnGift', { cost: fmt(getPartnerActionCost(life, 'gift')) })}
                     </button>
                     <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(interactWithPartner(life, 'trip', fmt))}>
-                      ✈️ 浪漫旅行 ({fmt(getPartnerActionCost(life, 'trip'))})
+                      {t('lifeHub.btnTrip', { cost: fmt(getPartnerActionCost(life, 'trip')) })}
                     </button>
                     {act.partner.status === 'dating' && (
                       <button type="button" className="btn btn--primary btn--xs" onClick={() => handleAction(interactWithPartner(life, 'propose', fmt))}>
-                        💍 求婚 ({fmt(getPartnerActionCost(life, 'propose'))})
+                        {t('lifeHub.btnPropose', { cost: fmt(getPartnerActionCost(life, 'propose')) })}
                       </button>
                     )}
                     {act.partner.status === 'engaged' && (
                       <>
                         <button type="button" className="btn btn--primary btn--xs" onClick={() => handleAction(interactWithPartner(life, 'wedding_simple', fmt))}>
-                          💐 简约婚礼 ({fmt(getPartnerActionCost(life, 'wedding_simple'))})
+                          {t('lifeHub.btnWeddingSimple', { cost: fmt(getPartnerActionCost(life, 'wedding_simple')) })}
                         </button>
                         <button type="button" className="btn btn--primary btn--xs" onClick={() => handleAction(interactWithPartner(life, 'wedding_grand', fmt))}>
-                          🏰 豪华婚宴 ({fmt(getPartnerActionCost(life, 'wedding_grand'))})
+                          {t('lifeHub.btnWeddingGrand', { cost: fmt(getPartnerActionCost(life, 'wedding_grand')) })}
                         </button>
                       </>
                     )}
                     {act.partner.status === 'married' && (
                       <>
                         <button type="button" className="btn btn--pine btn--xs" onClick={() => handleAction(interactWithPartner(life, 'conceive', fmt))}>
-                          👶 备孕生子
+                          {t('lifeHub.btnConceive')}
                         </button>
                         <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(interactWithPartner(life, 'adopt', fmt))}>
-                          🧸 领养 ({fmt(getPartnerActionCost(life, 'adopt'))})
+                          {t('lifeHub.btnAdopt', { cost: fmt(getPartnerActionCost(life, 'adopt')) })}
                         </button>
                       </>
                     )}
                     <button type="button" className="btn btn--ghost btn--xs" style={{ color: 'var(--terracotta)' }} onClick={() => handleAction(interactWithPartner(life, 'breakup', fmt))}>
-                      {act.partner.status === 'married' ? '离婚' : '分手'}
+                      {act.partner.status === 'married' ? t('lifeHub.btnDivorce') : t('lifeHub.btnBreakup')}
                     </button>
                   </div>
                 </div>
@@ -635,15 +645,15 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                   {candidates.map((cand) => (
                     <div key={cand.id} className="country-stat-cell" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <strong style={{ fontSize: '0.84rem' }}>{cand.countryFlag} {cand.name} ({cand.age}岁)</strong>
-                        <span style={{ fontSize: '0.72rem', color: 'var(--terracotta)' }}>魅力 {cand.appearance}</span>
+                        <strong style={{ fontSize: '0.84rem' }}>{cand.countryFlag} {cand.name} ({cand.age}{t('timeline.ageSuffix')})</strong>
+                        <span style={{ fontSize: '0.72rem', color: 'var(--terracotta)' }}>{t('lifeHub.charm', { n: cand.appearance })}</span>
                       </div>
                       <div style={{ fontSize: '0.73rem', color: 'var(--pine)', fontWeight: 600 }}>{cand.familyPedigreeLabel}</div>
                       <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
-                        {cand.occupation} · {cand.personality} · {formatMoney(cand.annualIncome, currency)}/年
+                        {cand.occupation} · {cand.personality} · {formatMoney(cand.annualIncome, currency)}{t('common.perYear')}
                       </div>
                       <button type="button" className="btn btn--primary btn--xs" style={{ marginTop: 4 }} onClick={() => handleAction(pursueCandidate(life, cand))}>
-                        💌 主动追求
+                        {t('lifeHub.btnPursue')}
                       </button>
                     </div>
                   ))}
@@ -656,27 +666,27 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
           {livingChildren.length > 0 && (
             <section className="paper-card panel-card">
               <div className="panel-title">
-                <span>🎓 子女精英培养与跨服挂牌（{livingChildren.length} 位）</span>
+                <span>{t('lifeHub.childrenTitle', { n: livingChildren.length })}</span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {livingChildren.map((child) => {
                   const inv = act.childInvestments[child.id];
-                  const stageLabel = getChildStageLabel(child.age);
+                  const stageLabel = getLocalizedChildStage(child.age);
                   const availablePrograms = getAvailableChildPrograms(life, child);
                   return (
                     <div key={child.id} className="cashflow-box">
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                           <strong>
-                            {child.name}（{child.sex === 'M' ? '👦 儿子' : '👧 女儿'} · {child.age}岁）
+                            {child.name} ({child.sex === 'M' ? t('lifeHub.son') : t('lifeHub.daughter')} · {child.age}{t('timeline.ageSuffix')})
                           </strong>
                           <span className="tag">{stageLabel}</span>
-                          <span className="tag tag--pine">亲近 {child.affinity}</span>
-                          {inv && <span className="tag tag--honey">天赋 +{Math.round(inv.talentBonus * 100)}%</span>}
+                          <span className="tag tag--pine">{t('lifeHub.affinity', { n: child.affinity })}</span>
+                          {inv && <span className="tag tag--honey">{t('lifeHub.talentBonus', { pct: Math.round(inv.talentBonus * 100) })}</span>}
                         </div>
                         {child.age >= 18 && (
                           <button type="button" className="btn btn--primary btn--xs" onClick={() => handlePublishChild(child.id)}>
-                            🌐 挂牌跨服相亲
+                            {t('lifeHub.btnPublishMatch')}
                           </button>
                         )}
                       </div>
@@ -706,27 +716,27 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
           {/* Health, Leisure & Optional Underground Risk */}
           <section className="paper-card panel-card">
             <div className="panel-title">
-              <span>🌿 身心疗愈与品质消遣</span>
+              <span>{t('lifeHub.leisureTitle')}</span>
               <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
-                魅力 <strong>{vit.appearance}</strong> · 案底 <strong>{vit.criminalRecord}</strong>
+                {t('lifeHub.charm', { n: vit.appearance })} · {t('lifeHub.criminalRecord')} <strong>{vit.criminalRecord}</strong>
               </span>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button type="button" className="btn btn--secondary btn--sm" onClick={() => handleAction(doLeisureActivity(life, 'gym', fmt))}>
-                💪 健身房 ({fmt(getLeisureCost(life, 'gym'))})
+                {t('lifeHub.btnGym', { cost: fmt(getLeisureCost(life, 'gym')) })}
               </button>
               <button type="button" className="btn btn--secondary btn--sm" onClick={() => handleAction(doLeisureActivity(life, 'checkup', fmt))}>
-                🏥 体检治病 ({fmt(getLeisureCost(life, 'checkup'))})
+                {t('lifeHub.btnCheckup', { cost: fmt(getLeisureCost(life, 'checkup')) })}
               </button>
               <button type="button" className="btn btn--secondary btn--sm" onClick={() => handleAction(doLeisureActivity(life, 'therapy', fmt))}>
-                🧘 心理咨询 ({fmt(getLeisureCost(life, 'therapy'))})
+                {t('lifeHub.btnTherapy', { cost: fmt(getLeisureCost(life, 'therapy')) })}
               </button>
               <button type="button" className="btn btn--pine btn--sm" onClick={() => handleAction(doLeisureActivity(life, 'vacation', fmt))}>
-                🏝️ 出海度假 ({fmt(getLeisureCost(life, 'vacation'))})
+                {t('lifeHub.btnVacation', { cost: fmt(getLeisureCost(life, 'vacation')) })}
               </button>
               {life.age >= 18 && (
                 <button type="button" className="btn btn--secondary btn--sm" onClick={() => handleAction(doLeisureActivity(life, 'cosmetic', fmt))}>
-                  ✨ 医美微调 ({fmt(getLeisureCost(life, 'cosmetic'))})
+                  {t('lifeHub.btnCosmetic', { cost: fmt(getLeisureCost(life, 'cosmetic')) })}
                 </button>
               )}
             </div>
@@ -739,14 +749,14 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                   style={{ padding: '2px 0', color: 'var(--terracotta)' }}
                   onClick={() => setShowRiskZone((v) => !v)}
                 >
-                  {showRiskZone ? '收起偏门与高风险机会 ▴' : '🎲 展开彩票、娱乐场与灰色偏门（高风险）▾'}
+                  {showRiskZone ? t('lifeHub.hideRisk') : t('lifeHub.showRisk')}
                 </button>
                 {showRiskZone && (
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-                    <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(doRiskActivity(life, 'lottery', fmt))}>🎟️ 买福利彩票</button>
-                    <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(doRiskActivity(life, 'casino', fmt))}>🃏 娱乐场豪赌</button>
-                    <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(doRiskActivity(life, 'shoplift', fmt))}>🕶️ 顺手牵羊 (有牢狱风险)</button>
-                    <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(doRiskActivity(life, 'underground_bet', fmt))}>🎲 地下黑市押注 (重刑风险)</button>
+                    <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(doRiskActivity(life, 'lottery', fmt))}>{t('lifeHub.btnLottery')}</button>
+                    <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(doRiskActivity(life, 'casino', fmt))}>{t('lifeHub.btnCasino')}</button>
+                    <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(doRiskActivity(life, 'shoplift', fmt))}>{t('lifeHub.btnShoplift')}</button>
+                    <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(doRiskActivity(life, 'underground_bet', fmt))}>{t('lifeHub.btnUnderground')}</button>
                   </div>
                 )}
               </div>

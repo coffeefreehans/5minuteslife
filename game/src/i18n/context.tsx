@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useMemo } from '
 import type { LanguageCode, LanguageMeta, TranslationDictionary } from './types';
 import { SUPPORTED_LANGUAGES, DEFAULT_LANGUAGE, getLanguageMeta, detectBrowserLanguage } from './languages';
 import { TRANSLATIONS } from './translations';
+import { EXTRA_TRANSLATIONS } from './extra';
 import { getLocalizedCountryName } from './countryNames';
 
 const STORAGE_KEY = 'one8b.lang';
@@ -61,13 +62,26 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return TRANSLATIONS[language] || TRANSLATIONS[DEFAULT_LANGUAGE];
   }, [language]);
 
+  const activeExtra = useMemo(() => {
+    return EXTRA_TRANSLATIONS[language] || EXTRA_TRANSLATIONS.en;
+  }, [language]);
+
   const fallbackDict = useMemo(() => {
-    return TRANSLATIONS[DEFAULT_LANGUAGE];
-  }, []);
+    return language.startsWith('zh') ? TRANSLATIONS[DEFAULT_LANGUAGE] : TRANSLATIONS.en;
+  }, [language]);
+
+  const fallbackExtra = useMemo(() => {
+    return language.startsWith('zh') ? EXTRA_TRANSLATIONS[DEFAULT_LANGUAGE] : EXTRA_TRANSLATIONS.en;
+  }, [language]);
 
   const t = useMemo(() => {
     return (path: string, params?: Record<string, string | number>): string => {
-      let str = getNestedValue(activeDict, path) ?? getNestedValue(fallbackDict, path) ?? path;
+      let str =
+        getNestedValue(activeDict, path) ??
+        getNestedValue(activeExtra, path) ??
+        getNestedValue(fallbackDict, path) ??
+        getNestedValue(fallbackExtra, path) ??
+        path;
       if (params) {
         for (const [key, value] of Object.entries(params)) {
           str = str.replace(new RegExp(`\\{${key}\\}`, 'g'), String(value));
@@ -75,7 +89,7 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       return str;
     };
-  }, [activeDict, fallbackDict]);
+  }, [activeDict, activeExtra, fallbackDict, fallbackExtra]);
 
   const tCountry = useMemo(() => {
     return (country: { id: string; name: string }) => {

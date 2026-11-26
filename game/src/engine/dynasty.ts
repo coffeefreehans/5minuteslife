@@ -238,9 +238,9 @@ export function extractFamilyName(fullName: string, countryId: string): string {
   const spaceParts = clean.split(/[·\s]+/);
   if (spaceParts.length > 1) {
     const last = spaceParts[spaceParts.length - 1];
-    return `${last} Dynasty`;
+    return /[\u4e00-\u9fff]/.test(last) ? `${last}家族` : `${last} Dynasty`;
   }
-  return `${clean} Clan`;
+  return /[\u4e00-\u9fff]/.test(clean) ? `${clean}家族` : `${clean} Clan`;
 }
 
 /**

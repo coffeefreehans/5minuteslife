@@ -160,7 +160,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
           )}
           {onOpenDynasty && (
             <button type="button" className="btn btn--ghost btn--sm" onClick={onOpenDynasty}>
-              🌳 家族宗祠
+              🌳 {t('common.dynastyHall')}
             </button>
           )}
           <button type="button" className="btn btn--ghost btn--sm" onClick={onOpenGlobalVillage}>
@@ -180,15 +180,15 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
             className="btn btn--ghost btn--sm"
             onClick={onToggleSound}
             aria-pressed={soundEnabled}
-            aria-label={soundEnabled ? '关闭声音' : '开启声音'}
+            aria-label={t('nav.sound')}
           >
-            {t('nav.sound')} ♪{soundEnabled ? '开' : '关'}
+            {t('nav.sound')} ♪{soundEnabled ? t('common.on') : t('common.off')}
           </button>
           <button
             type="button"
             className="btn btn--ghost btn--sm"
             onClick={onToggleTheme}
-            aria-label="切换明暗主题"
+            aria-label={t('nav.theme')}
           >
             {t('nav.theme')} ◐
           </button>
@@ -196,12 +196,12 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
       </header>
 
       {/* Asymmetric 12-Column Bento Box Grid */}
-      <section className="bento-grid" aria-label="探索与启程">
+      <section className="bento-grid" aria-label={t('landing.heroTitle')}>
         {/* 1. Hero Launch Tile (col-span 7, soft pine-tinted warm gradient) */}
         <article className="bento-tile bento-tile--pine bento-span-7">
           <div>
             <span className="tag tag--pine" style={{ marginBottom: 10 }}>
-              🌿 真实人口统计手账 · UN WPP 2024
+              {t('timelineExtra.landingBadge')}
             </span>
             <h1 className="hero-bento-title">
               <span>5</span>{t('landing.heroTitle').replace(/^5\s*/, '')}
@@ -271,7 +271,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
                     style={{ flex: 1, accentColor: 'var(--terracotta)', cursor: 'pointer' }}
                   />
                   <strong style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: 'var(--terracotta)' }}>
-                    {clampedEraYear}年
+                    {clampedEraYear}{t('timeline.yearSuffix')}
                   </strong>
                 </div>
               )}
@@ -361,8 +361,8 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
               {dailyPreview.name}
             </h2>
             <p style={{ fontSize: '0.83rem', color: 'var(--muted)', lineHeight: 1.6 }}>
-              {tCountry(dailyPreview.country)} · {dailyPreview.isUrban ? '城镇' : '乡村'} · Q{dailyPreview.q} ·{' '}
-              {dailyPreview.sex === 'M' ? '男' : '女'}。{t('landing.dailyDesc')}
+              {tCountry(dailyPreview.country)} · {dailyPreview.isUrban ? t('common.urban') : t('common.rural')} · Q{dailyPreview.q} ·{' '}
+              {dailyPreview.sex === 'M' ? t('common.male') : t('common.female')} · {t('landing.dailyDesc')}
             </p>
           </div>
           <div style={{ marginTop: 'auto' }}>

@@ -28,6 +28,7 @@ import {
   uid,
   withdrawMatchListing,
 } from '../engine';
+import { useI18n } from '../i18n';
 
 type LeaderboardSort = 'netWorth' | 'generations' | 'longestAge';
 
@@ -48,6 +49,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
   worldMarket,
   onUpdateLife,
 }) => {
+  const { t, language } = useI18n();
   const [identity, setIdentity] = useState<OnlineIdentity>(() => loadOnlineIdentity());
   const [nicknameDraft, setNicknameDraft] = useState(() => loadOnlineIdentity().nickname);
   const [showProfileEdit, setShowProfileEdit] = useState(false);
@@ -118,11 +120,11 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
     }
     const visitKey = `visit_${friend.dynastyCode}`;
     if ((act.yearlyCounters?.[visitKey] ?? 0) >= 1) {
-      setFeedback({ text: `今年已经备礼拜访过「${friend.dynastyName}」了，明年再来走动吧。`, ok: false });
+      setFeedback({ text: t('online.visitLimitMsg', { name: friend.dynastyName }), ok: false });
       return;
     }
     if (life.money < giftCost) {
-      setFeedback({ text: `备礼拜访需要 ${formatMoney(giftCost, currency)}，当前现金不足。`, ok: false });
+      setFeedback({ text: t('online.visitLowCashMsg', { cost: formatMoney(giftCost, currency) }), ok: false });
       return;
     }
 
@@ -142,9 +144,9 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
         age: life.age,
         year: life.year,
         kind: 'relation' as const,
-        title: `拜访友邻 · ${friend.dynastyName}`,
-        text: `你备上薄礼（${formatMoney(giftCost, currency)}）登门拜访「${friend.dynastyName}」，两家世交情谊进一步加深。`,
-        tag: '平行世界',
+        title: `${t('online.btnVisit', { cost: formatMoney(giftCost, currency) })} · ${friend.dynastyName}`,
+        text: t('online.visitSuccessMsg', { cost: formatMoney(giftCost, currency), name: friend.dynastyName }),
+        tag: t('timelineExtra.tabWorld'),
         mood: 'joy' as const,
       },
     ];
@@ -160,26 +162,26 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
       },
     });
     setFeedback({
-      text: `🎁 携带贺礼（${formatMoney(giftCost, currency)}）拜访「${friend.dynastyName}」，世交 +12，社交 +4！`,
+      text: t('online.visitSuccessMsg', { cost: formatMoney(giftCost, currency), name: friend.dynastyName }),
       ok: true,
     });
   };
 
   const handleJointVenture = (friend: OnlineFriendDynasty) => {
     if (life.age < 18) {
-      setFeedback({ text: '年满 18 周岁后方可发起跨家族合资商贸项目。', ok: false });
+      setFeedback({ text: t('online.jvAgeMsg'), ok: false });
       return;
     }
     if (act.vitality.jailYearsLeft > 0) {
-      setFeedback({ text: '服刑期间无法签署合资协议。', ok: false });
+      setFeedback({ text: t('online.jvJailMsg'), ok: false });
       return;
     }
     if (act.jointVentures?.[friend.dynastyCode]) {
-      setFeedback({ text: `你当前已与「${friend.dynastyName}」存在存续合资项目。`, ok: false });
+      setFeedback({ text: t('online.jvExistMsg', { name: friend.dynastyName }), ok: false });
       return;
     }
     if (life.money < jvInvestCost) {
-      setFeedback({ text: `发起合资项目需投入 ${formatMoney(jvInvestCost, currency)}，当前现金不足。`, ok: false });
+      setFeedback({ text: t('online.jvLowCashMsg', { cost: formatMoney(jvInvestCost, currency) }), ok: false });
       return;
     }
 
@@ -209,9 +211,13 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
         age: life.age,
         year: life.year,
         kind: 'milestone' as const,
-        title: `跨服合资 · ${friend.dynastyName}`,
-        text: `你出资 ${formatMoney(jvInvestCost, currency)} 与「${friend.dynastyName}」缔结跨家族商贸合资，预计每年共享分红 +${formatMoney(annualDiv, currency)}。`,
-        tag: '平行世界',
+        title: `🤝 ${friend.dynastyName}`,
+        text: t('online.jvSuccessMsg', {
+          name: friend.dynastyName,
+          cost: formatMoney(jvInvestCost, currency),
+          div: formatMoney(annualDiv, currency),
+        }),
+        tag: t('timelineExtra.tabWorld'),
         mood: 'milestone' as const,
       },
     ];
@@ -226,7 +232,11 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
       },
     });
     setFeedback({
-      text: `🤝 与「${friend.dynastyName}」达成合资合作！投入 ${formatMoney(jvInvestCost, currency)}，每年分红 +${formatMoney(annualDiv, currency)}！`,
+      text: t('online.jvSuccessMsg', {
+        name: friend.dynastyName,
+        cost: formatMoney(jvInvestCost, currency),
+        div: formatMoney(annualDiv, currency),
+      }),
       ok: true,
     });
   };
@@ -246,7 +256,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
       },
     });
     setFeedback({
-      text: `💵 已退出与「${jv.dynastyName}」的合资项目，按清算估值收回本金 +${formatMoney(refund, currency)}。`,
+      text: t('online.jvExitMsg', { name: jv.dynastyName, amount: formatMoney(refund, currency) }),
       ok: true,
     });
   };
@@ -254,7 +264,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
   const handleRemoveFriend = (code: string, name: string) => {
     const next = removeFriendDynasty(code);
     setFriends(next);
-    setFeedback({ text: `已将「${name}」移出友邻世家名录。`, ok: true });
+    setFeedback({ text: t('online.friendRemoved', { name }), ok: true });
   };
 
   const handleProposeOnlineMatch = (m: OnlineMatchListing) => {
@@ -286,7 +296,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
     await withdrawMatchListing(matchId);
     const updated = await fetchOnlineMatchPool();
     setMatchPool(updated);
-    setFeedback({ text: `已撤销「${name}」在全球跨服相亲角的联姻挂牌。`, ok: true });
+    setFeedback({ text: t('online.withdrawnMsg', { name }), ok: true });
   };
 
   const handleExport = async () => {
@@ -294,8 +304,8 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
     navigator.clipboard?.writeText(res.code).catch(() => {});
     setFeedback({
       text: res.online
-        ? `📋 已同步到官方服并复制家族码：${res.code}（好友直接输入这 6 位码即可结交！）`
-        : `📋 已复制你的家族码：${res.code}（当前离线，联网后好友即可凭此码查找到你）`,
+        ? t('online.copiedOnline', { code: res.code })
+        : t('online.copiedOffline', { code: res.code }),
       ok: true,
     });
   };
@@ -306,12 +316,15 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
     try {
       const res = await importDynastyShareCode(codeOverride ?? importInput);
       if (!res.ok || !res.friend) {
-        setFeedback({ text: res.error || '结交失败，请检查家族码。', ok: false });
+        setFeedback({ text: res.error || t('online.inputPlaceholder'), ok: false });
         return;
       }
       setFriends(loadFriendDynasties());
       if (!codeOverride) setImportInput('');
-      setFeedback({ text: `🎉 成功结交好友家族「${res.friend.dynastyName}」（${res.friend.playerName}）！`, ok: true });
+      setFeedback({
+        text: t('online.friendAdded', { dynasty: res.friend.dynastyName, player: res.friend.playerName }),
+        ok: true,
+      });
     } finally {
       setImporting(false);
     }
@@ -327,10 +340,19 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
     await syncOnlineData();
     setShowProfileEdit(false);
     setFeedback({
-      text: `✅ 玩家昵称已更新为「${next.nickname}」（家族代号：${next.dynastyCode}）。`,
+      text: t('online.nicknameSaved', { name: next.nickname }),
       ok: true,
     });
   };
+
+  const localizedMarketHeadline = useMemo(() => {
+    if (!market) return '';
+    if (language === 'zh-Hans') return market.headline;
+    if (market.techStockTrend > 0.14) return t('online.headline_tech');
+    if (market.realEstateTrend > 0.05) return t('online.headline_realestate');
+    if (market.tradeBoom > 0.09) return t('online.headline_trade');
+    return t('online.headline_steady');
+  }, [market, language, t]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -352,18 +374,22 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
       {market && (
         <section className="paper-card panel-card">
           <div className="panel-title">
-            <span>📡 今日平行世界经济风向（{market.dateKey}）</span>
+            <span>{t('online.marketTitle', { date: market.dateKey })}</span>
             <span className="tag tag--pine">
-              {market.source === 'cloud' ? '🟢 官方全服在线' : '🟡 本地离线镜像'}
+              {market.source === 'cloud' ? t('online.statusOnline') : t('online.statusOffline')}
             </span>
           </div>
-          <div style={{ fontSize: '0.88rem', fontWeight: 600, marginBottom: 8 }}>「{market.headline}」</div>
+          <div style={{ fontSize: '0.88rem', fontWeight: 600, marginBottom: 8 }}>「{localizedMarketHeadline}」</div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: '0.76rem', color: 'var(--muted)' }}>
-            <span className="tag">科技股 {market.techStockTrend >= 0 ? '+' : ''}{Math.round(market.techStockTrend * 100)}%</span>
-            <span className="tag">楼市 {market.realEstateTrend >= 0 ? '+' : ''}{Math.round(market.realEstateTrend * 100)}%</span>
-            <span className="tag">外贸 {market.tradeBoom >= 0 ? '+' : ''}{Math.round(market.tradeBoom * 100)}%</span>
+            <span className="tag">{t('online.techStock')} {market.techStockTrend >= 0 ? '+' : ''}{Math.round(market.techStockTrend * 100)}%</span>
+            <span className="tag">{t('online.realEstate')} {market.realEstateTrend >= 0 ? '+' : ''}{Math.round(market.realEstateTrend * 100)}%</span>
+            <span className="tag">{t('online.trade')} {market.tradeBoom >= 0 ? '+' : ''}{Math.round(market.tradeBoom * 100)}%</span>
             <span>
-              今日活跃人生 {market.globalStats.totalLivesToday.toLocaleString()} · 创业3年存活率 {market.globalStats.startupSurvivalPct}% · 30岁购房率 {market.globalStats.homeOwnershipBy30Pct}%
+              {t('online.globalStatsLine', {
+                lives: market.globalStats.totalLivesToday.toLocaleString(),
+                startup: market.globalStats.startupSurvivalPct,
+                home: market.globalStats.homeOwnershipBy30Pct,
+              })}
             </span>
           </div>
         </section>
@@ -372,14 +398,14 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
       {/* 2. Friend Dynasties & Short Dynasty Code */}
       <section className="paper-card panel-card">
         <div className="panel-title" style={{ flexWrap: 'wrap', gap: 8 }}>
-          <span>🤝 友邻世家串门与合资</span>
+          <span>{t('online.friendsTitle')}</span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>我的家族码</span>
+            <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>{t('online.myDynastyCode')}</span>
             <span className="tag" style={{ fontFamily: 'monospace', fontWeight: 700, letterSpacing: '0.06em' }}>
               {identity.dynastyCode}
             </span>
             <button type="button" className="btn btn--pine btn--xs" onClick={handleExport}>
-              📋 复制
+              {t('online.btnCopy')}
             </button>
           </div>
         </div>
@@ -392,7 +418,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleImport();
             }}
-            placeholder="输入好友家族码（如 DY-8GDD52 或直接输 6 位码）"
+            placeholder={t('online.inputPlaceholder')}
             style={{ flex: 1, padding: '6px 10px', borderRadius: 8, border: '1px solid var(--rule)', background: 'var(--paper)', color: 'var(--ink)', fontSize: '0.8rem' }}
           />
           <button
@@ -401,7 +427,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
             disabled={importing}
             onClick={() => handleImport()}
           >
-            {importing ? '查找中...' : '结交好友'}
+            {importing ? t('online.searching') : t('online.btnAddFriend')}
           </button>
         </div>
 
@@ -414,12 +440,12 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                   <strong>{f.countryFlag} {f.dynastyName}</strong>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <span className="tag tag--pine">世交 {f.friendshipScore}</span>
+                    <span className="tag tag--pine">{t('online.friendship', { n: f.friendshipScore })}</span>
                     <button
                       type="button"
                       className="btn btn--ghost btn--xs"
                       style={{ padding: '0 4px', fontSize: '0.7rem', color: 'var(--muted)' }}
-                      title="移出友邻名录"
+                      title={t('online.removeFriendTitle')}
                       onClick={() => handleRemoveFriend(f.dynastyCode, f.dynastyName)}
                     >
                       ✕
@@ -427,7 +453,11 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
                   </div>
                 </div>
                 <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
-                  族长：{f.playerName} · 第 {f.generations} 代 · 净资产 {formatMoney(f.netWorth, currency)}
+                  {t('online.patriarchLine', {
+                    player: f.playerName,
+                    gen: f.generations,
+                    worth: formatMoney(f.netWorth, currency),
+                  })}
                 </div>
                 {(f.topBusiness || f.topProperty) && (
                   <div style={{ fontSize: '0.72rem', color: 'var(--ink-soft)' }}>
@@ -438,7 +468,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
                 )}
                 {activeJv && (
                   <div style={{ fontSize: '0.73rem', color: 'var(--pine)', fontWeight: 600 }}>
-                    ✅ 合资分红中：+{formatMoney(activeJv.annualDividend, currency)}/年
+                    {t('online.activeJvLine', { div: formatMoney(activeJv.annualDividend, currency) })}
                   </div>
                 )}
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
@@ -448,7 +478,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
                     disabled={visitedThisYear}
                     onClick={() => handleVisitGift(f)}
                   >
-                    {visitedThisYear ? '今年已拜访' : `🎁 串门 (${formatMoney(giftCost, currency)})`}
+                    {visitedThisYear ? t('online.visitedThisYear') : t('online.btnVisit', { cost: formatMoney(giftCost, currency) })}
                   </button>
                   {activeJv ? (
                     <button
@@ -457,7 +487,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
                       style={{ color: 'var(--terracotta)' }}
                       onClick={() => handleExitJointVenture(f.dynastyCode)}
                     >
-                      撤资退出
+                      {t('online.btnExitJv')}
                     </button>
                   ) : (
                     <button
@@ -465,7 +495,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
                       className="btn btn--primary btn--xs"
                       onClick={() => handleJointVenture(f)}
                     >
-                      🤝 合资 ({formatMoney(jvInvestCost, currency)})
+                      {t('online.btnStartJv', { cost: formatMoney(jvInvestCost, currency) })}
                     </button>
                   )}
                 </div>
@@ -478,9 +508,9 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
       {/* 3. Cross-Server Matchmaking Wall */}
       <section className="paper-card panel-card">
         <div className="panel-title">
-          <span>💞 全球跨服联姻墙（{matchPool.length} 位世家子弟）</span>
+          <span>{t('online.matchWallTitle', { n: matchPool.length })}</span>
           <span style={{ fontSize: '0.73rem', color: 'var(--muted)' }}>
-            成年子女可在「婚恋与生活」一键挂牌
+            {t('online.matchWallHint')}
           </span>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(225px, 1fr))', gap: 8 }}>
@@ -488,17 +518,17 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
             <div key={m.id} className="country-stat-cell" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <strong style={{ fontSize: '0.84rem' }}>
-                  {m.countryFlag} {m.childName}（{m.sex === 'M' ? '♂' : '♀'} · {m.age}岁）
+                  {m.countryFlag} {m.childName} ({m.sex === 'M' ? '♂' : '♀'} · {m.age}{t('timeline.ageSuffix')})
                 </strong>
                 <span style={{ fontSize: '0.72rem', color: 'var(--terracotta)', fontWeight: 700 }}>
-                  天赋 {m.talentScore}
+                  {t('online.talent', { n: m.talentScore })}
                 </span>
               </div>
               <div style={{ fontSize: '0.73rem', color: 'var(--pine)', fontWeight: 600 }}>
-                {m.dynastyName} · Q{m.familyQuintile} {m.isSelf ? '（我家挂牌）' : ''}
+                {m.dynastyName} · Q{m.familyQuintile}
               </div>
               <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
-                {m.occupation} · 魅力 {m.appearance} · {m.personality}
+                {m.occupation} · {t('lifeHub.charm', { n: m.appearance })} · {m.personality}
               </div>
               {m.isSelf ? (
                 <button
@@ -507,7 +537,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
                   style={{ color: 'var(--terracotta)', marginTop: 4 }}
                   onClick={() => handleWithdrawMatch(m.id, m.childName)}
                 >
-                  撤销联姻挂牌
+                  {t('online.btnWithdraw')}
                 </button>
               ) : (
                 <button
@@ -517,7 +547,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
                   disabled={life.age < 16 || Boolean(act.partner)}
                   onClick={() => handleProposeOnlineMatch(m)}
                 >
-                  {act.partner ? '已有伴侣' : life.age < 16 ? '满16岁可提亲' : '💌 跨服提亲追求'}
+                  {act.partner ? t('online.alreadyHasPartner') : life.age < 16 ? t('online.minAge16') : t('online.btnProposeOnline')}
                 </button>
               )}
             </div>
@@ -528,13 +558,13 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
       {/* 4. Global Dynasty Leaderboard (Multi-dimension) */}
       <section className="paper-card panel-card">
         <div className="panel-title" style={{ flexWrap: 'wrap' }}>
-          <span>🏆 全球百年世家榜单</span>
+          <span>{t('online.lbTitle')}</span>
           <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' }}>
             {(
               [
-                { id: 'netWorth', label: '💰 净资产榜' },
-                { id: 'generations', label: '🌲 绵延代数榜' },
-                { id: 'longestAge', label: '🌿 长寿榜' },
+                { id: 'netWorth', label: t('online.lbNetWorth') },
+                { id: 'generations', label: t('online.lbGenerations') },
+                { id: 'longestAge', label: t('online.lbLongestAge') },
               ] as const
             ).map((tab) => (
               <button
@@ -547,7 +577,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
               </button>
             ))}
             <span style={{ fontSize: '0.71rem', color: 'var(--muted)', marginLeft: 4 }}>
-              {leaderboardSource === 'cloud' ? '🟢 官方全服' : '🟡 离线镜像'}
+              {leaderboardSource === 'cloud' ? t('online.lbCloud') : t('online.lbOffline')}
             </span>
           </div>
         </div>
@@ -568,15 +598,15 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
                 <span>{row.countryFlag}</span>
                 <strong>{row.dynastyName}</strong>
                 <span style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
-                  ({row.playerName} · {row.generations}代 · 最长寿 {row.longestAge}岁)
+                  {t('online.lbRowMeta', { player: row.playerName, gen: row.generations, age: row.longestAge })}
                 </span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span className="finance-val" style={{ color: 'var(--pine)' }}>
                   {lbSort === 'generations'
-                    ? `第 ${row.generations} 代`
+                    ? t('common.genBadge', { n: row.generations })
                     : lbSort === 'longestAge'
-                      ? `${row.longestAge} 岁`
+                      ? `${row.longestAge}${t('timeline.ageSuffix')}`
                       : formatMoney(row.netWorth, currency)}
                 </span>
                 {!row.isSelf && !friends.some((f) => f.dynastyCode === row.dynastyCode) && leaderboardSource === 'cloud' && (
@@ -586,7 +616,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
                     disabled={importing}
                     onClick={() => handleImport(row.dynastyCode)}
                   >
-                    + 结交
+                    {t('online.btnQuickAdd')}
                   </button>
                 )}
               </div>
@@ -597,7 +627,7 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
         {/* Clean Player Nickname Bar (No developer server URL box exposed to players!) */}
         <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed var(--rule)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
-            我的昵称：<strong>{identity.nickname}</strong> · 家族码 <code>{identity.dynastyCode}</code>
+            {t('online.myNickname')}<strong>{identity.nickname}</strong> · {t('online.dynastyCodeLabel')} <code>{identity.dynastyCode}</code>
           </span>
           {showProfileEdit ? (
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -605,15 +635,15 @@ export const OnlineWorldPanel: React.FC<OnlineWorldPanelProps> = ({
                 type="text"
                 value={nicknameDraft}
                 onChange={(e) => setNicknameDraft(e.target.value)}
-                placeholder="输入新昵称"
+                placeholder={t('online.newNicknamePlaceholder')}
                 style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid var(--rule)', background: 'var(--paper)', color: 'var(--ink)', fontSize: '0.78rem', width: 150 }}
               />
-              <button type="button" className="btn btn--pine btn--xs" onClick={handleSaveNickname}>保存</button>
-              <button type="button" className="btn btn--ghost btn--xs" onClick={() => setShowProfileEdit(false)}>取消</button>
+              <button type="button" className="btn btn--pine btn--xs" onClick={handleSaveNickname}>{t('common.save')}</button>
+              <button type="button" className="btn btn--ghost btn--xs" onClick={() => setShowProfileEdit(false)}>{t('common.cancel')}</button>
             </div>
           ) : (
             <button type="button" className="btn btn--ghost btn--xs" onClick={() => setShowProfileEdit(true)}>
-              ✏️ 修改昵称
+              {t('online.btnEditNickname')}
             </button>
           )}
         </div>
