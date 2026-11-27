@@ -162,12 +162,13 @@ export const SpecialPathsSection: React.FC<SpecialPathsSectionProps> = ({
         </div>
       )}
 
-      {/* 4 Paths Directory / Switcher */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 8 }}>
+      {/* 4 Paths Symmetrical 2x2 Directory / Switcher */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 10 }}>
         {(Object.keys(SPECIAL_PATHS) as SpecialPathId[]).map((pid) => {
           const m = SPECIAL_PATHS[pid];
           const isCurrent = sp.activePath === pid;
           const reqErr = m.checkRequirement(life);
+          const locked = Boolean(reqErr);
           return (
             <div
               key={pid}
@@ -176,26 +177,29 @@ export const SpecialPathsSection: React.FC<SpecialPathsSectionProps> = ({
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                gap: 6,
+                gap: 8,
+                padding: '11px 13px',
                 borderColor: isCurrent ? 'var(--pine)' : undefined,
+                opacity: locked && !isCurrent ? 0.72 : 1,
               }}
             >
               <div>
-                <div style={{ fontWeight: 700, fontSize: '0.83rem' }}>
+                <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>
                   {m.icon} {m.name} {isCurrent && <span style={{ color: 'var(--pine)' }}>✓ 进行中</span>}
                 </div>
-                <div style={{ fontSize: '0.7rem', color: 'var(--muted)', marginTop: 2 }}>{m.tagline}</div>
-                <div style={{ fontSize: '0.68rem', color: reqErr ? 'var(--terracotta)' : 'var(--pine)', marginTop: 4 }}>
-                  {reqErr ? `门槛：${m.requirementText}` : '✓ 已满足入局条件'}
+                <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: 3 }}>{m.tagline}</div>
+                <div style={{ fontSize: '0.7rem', color: locked ? 'var(--terracotta)' : 'var(--pine)', marginTop: 5 }}>
+                  {locked ? `门槛：${m.requirementText}` : '✓ 已满足入局条件'}
                 </div>
               </div>
               {!isCurrent && (
                 <button
                   type="button"
-                  className={`btn btn--xs ${reqErr ? 'btn--secondary' : 'btn--pine'}`}
+                  className={`btn btn--xs ${locked ? 'btn--secondary' : 'btn--pine'}`}
+                  disabled={locked}
                   onClick={() => onAction(enterSpecialPath(life, pid))}
                 >
-                  踏入此路线
+                  {locked ? '🔒 暂未达标' : '踏入此路线'}
                 </button>
               )}
             </div>

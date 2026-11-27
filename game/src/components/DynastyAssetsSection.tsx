@@ -76,31 +76,33 @@ export const HeirloomsPanel: React.FC<HeirloomsPanelProps> = ({
           📌 当前 {life.age} 岁（藏品图鉴预览中）：年满 18 岁即可竞拍收藏传家宝，去世后直接传给下一代并复利升值。
         </div>
       )}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 9 }}>
         {HEIRLOOM_CATALOG.map((tpl) => {
           const price = getHeirloomPrice(life, tpl.id);
+          const locked = life.age < 18 || life.money < price || act.vitality.jailYearsLeft > 0;
           return (
             <div
               key={tpl.id}
               className="country-stat-cell"
-              style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 6 }}
+              style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 6, padding: '10px 12px' }}
             >
               <div>
-                <div style={{ fontWeight: 700, fontSize: '0.8rem' }}>
+                <div style={{ fontWeight: 700, fontSize: '0.82rem' }}>
                   {tpl.icon} {tpl.name}
                 </div>
-                <div style={{ fontSize: '0.69rem', color: 'var(--muted)', marginTop: 2 }}>{tpl.story}</div>
+                <div style={{ fontSize: '0.7rem', color: 'var(--muted)', marginTop: 3 }}>{tpl.story}</div>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="finance-val" style={{ fontSize: '0.75rem', color: 'var(--pine)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }}>
+                <span className="finance-val" style={{ fontSize: '0.76rem', color: 'var(--pine)' }}>
                   {fmt(price)}
                 </span>
                 <button
                   type="button"
-                  className="btn btn--secondary btn--xs"
+                  className="btn btn--pine btn--xs"
+                  disabled={locked}
                   onClick={() => onAction(buyHeirloom(life, tpl.id, fmt))}
                 >
-                  竞拍收藏
+                  {life.age < 18 ? '满18岁' : life.money < price ? '资金不足' : '竞拍收藏'}
                 </button>
               </div>
             </div>

@@ -1241,19 +1241,11 @@ export function settleActivitiesAnnualTick(
     state.money -= veh.annualMaintenance;
   }
 
-  // 6. Financial Portfolio annual yield (bank rate tracks inflation partially; stocks react to cycle)
+  // 6. Bank Deposit annual interest (all 6 tradable market assets settle identically from MarketState quotes in settleDeepFinanceAndDynastyTick)
   const port = act.portfolio;
   if (port.bankDeposit > 0) {
     const depositRate = clamp(0.015 + Math.max(0, macro.inflationRate * 0.65), 0.005, 0.14);
     port.bankDeposit = Math.round(port.bankDeposit * (1 + depositRate));
-  }
-  if (port.indexFund > 0) {
-    const idxReturn = 0.045 + macro.inflationRate * 0.75 + (Math.random() - 0.48) * 0.14;
-    port.indexFund = Math.max(0, Math.round(port.indexFund * (1 + idxReturn)));
-  }
-  if (port.growthStocks > 0) {
-    const stockReturn = techTrend + macro.inflationRate * 0.5 + (Math.random() - 0.48) * 0.34;
-    port.growthStocks = Math.max(0, Math.round(port.growthStocks * (1 + stockReturn)));
   }
 
   // 7. Partner aging & joint venture dividends (per-life tracked, plus legacy field fallback)

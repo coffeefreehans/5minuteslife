@@ -296,81 +296,101 @@ export function performSpecialPathAction(
   }
   const countKey = `spath_${actionId}`;
   const used = act.yearlyCounters?.[countKey] ?? 0;
-  if (used >= 2) {
-    return { state, ok: false, message: '这项路线行动今年已达上限（2次/年），推进一年后再继续吧。', mood: 'neutral' };
+  if (used >= 1) {
+    return { state, ok: false, message: '这项路线行动每年仅可执行 1 次，推进下一年后再继续吧。', mood: 'neutral' };
   }
   if (!act.yearlyCounters) act.yearlyCounters = {};
   act.yearlyCounters[countKey] = used + 1;
 
   const meta = SPECIAL_PATHS[sp.activePath];
   const ppp = getEffectiveNominalPpp(next.country, next.year);
-  vit.fatigue = clamp(vit.fatigue + 10, 0, 100);
-  vit.stress = clamp(vit.stress + 8, 0, 100);
+  vit.fatigue = clamp(vit.fatigue + 12, 0, 100);
+  vit.stress = clamp(vit.stress + 9, 0, 100);
 
-  const tryPromote = (threshold: number, bonusCashMult: number): string | null => {
-    if (sp.rank < 5 && sp.fame >= threshold) {
-      sp.rank += 1;
-      const newTitle = meta.ranks[sp.rank - 1];
-      next.occupation = newTitle;
-      const salaryBump = Math.round(ppp * (1.2 + sp.rank * 0.95));
-      next.income = Math.max(next.income, salaryBump);
-      const bonus = Math.round(ppp * bonusCashMult);
-      next.money += bonus;
-      let achMsg = '';
-      if (sp.rank === 5 && !sp.achievements.includes(meta.pinnacleAchievement)) {
-        sp.achievements.push(meta.pinnacleAchievement);
-        next.so = 100;
-        next.h = clamp(next.h + 20, 0, 100);
-        achMsg = ` 🎉 解锁传奇成就【${meta.pinnacleAchievement}】！`;
-      }
-      const msg = `${meta.icon} 晋升成功！你正式成为【${newTitle}】（年薪升至 ${fmt(next.income)}，获津贴/奖金 +${fmt(bonus)}）！${achMsg}`;
-      pushPathLog(next, `路线晋升 · ${newTitle}`, msg, 'milestone', meta.name);
-      return msg;
+  // Realistic age & prestige gates per rank so a 22-year-old cannot become President or Nobel Laureate overnight!
+  const RANK_MIN_AGES: Record<SpecialPathId, [number, number, number, number, number]> = {
+    politics: [22, 26, 31, 37, 43],
+    academia: [20, 25, 30, 36, 40],
+    celebrity: [16, 18, 21, 25, 29],
+    underground: [18, 21, 25, 30, 34],
+  };
+  const RANK_FAME_GATES = [0, 25, 48, 72, 90];
+
+  const tryPromote = (bonusCashMult: number): string | null => {
+    if (sp.rank >= 5) return null;
+    const nextRank = sp.rank + 1;
+    const minAge = RANK_MIN_AGES[sp.activePath!][nextRank - 1];
+    const minFame = RANK_FAME_GATES[nextRank - 1];
+    if (sp.fame < minFame) return null;
+    if (next.age < minAge) {
+      return `📣 你的声望已达标（${sp.fame}/100），但资历尚浅（晋升【${meta.ranks[nextRank - 1]}】需年满 ${minAge} 岁），继续沉淀吧！`;
     }
-    return null;
+    if (sp.activePath === 'academia' && nextRank >= 4 && next.sm < (nextRank === 5 ? 88 : 80)) {
+      return `🔬 学术声望已够，但冲击【${meta.ranks[nextRank - 1]}】需学识 ≥ ${nextRank === 5 ? 88 : 80}（当前 ${Math.round(next.sm)}）！`;
+    }
+    sp.rank = nextRank;
+    const newTitle = meta.ranks[sp.rank - 1];
+    next.occupation = newTitle;
+    const salaryBump = Math.round(ppp * (1.1 + sp.rank * 0.85));
+    next.income = Math.max(next.income, salaryBump);
+    const bonus = Math.round(ppp * bonusCashMult);
+    next.money += bonus;
+    let achMsg = '';
+    if (sp.rank === 5 && !sp.achievements.includes(meta.pinnacleAchievement)) {
+      sp.achievements.push(meta.pinnacleAchievement);
+      next.so = 100;
+      next.h = clamp(next.h + 20, 0, 100);
+      achMsg = ` 🎉 解锁传奇成就【${meta.pinnacleAchievement}】！`;
+    }
+    const msg = `${meta.icon} 晋升成功！你正式成为【${newTitle}】（年薪升至 ${fmt(next.income)}，获津贴/奖金 +${fmt(bonus)}）！${achMsg}`;
+    pushPathLog(next, `路线晋升 · ${newTitle}`, msg, 'milestone', meta.name);
+    return msg;
   };
 
   // ---- POLITICS ----
   if (sp.activePath === 'politics') {
     if (actionId === 'campaign_speech') {
-      const gain = Math.round(8 + (next.so / 100) * 10);
+      const gain = Math.round(6 + (next.so / 100) * 7);
       sp.fame = clamp(sp.fame + gain, 0, 100);
-      next.so = clamp(next.so + 4, 0, 100);
-      const promo = tryPromote(sp.rank * 20, 0.5);
-      const msg = promo || `🎤 你的街头与电视演讲赢得热烈掌声，民意声望 +${gain}（当前 ${sp.fame}/100）！`;
+      next.so = clamp(next.so + 3, 0, 100);
+      const promo = tryPromote(0.4);
+      const msg = promo || `🎤 你的基层演讲与辩论赢得选民好感，民意声望 +${gain}（当前 ${sp.fame}/100）！`;
       return { state: next, ok: true, message: msg, mood: promo ? 'milestone' : 'joy' };
     }
     if (actionId === 'policy_lobby') {
-      const fund = Math.max(scaleMinUsd(next, 1200), Math.round(ppp * (0.45 + sp.rank * 0.25)));
-      next.money += fund;
-      sp.fame = clamp(sp.fame + 6, 0, 100);
-      sp.heat = clamp(sp.heat + 8, 0, 100);
-      const msg = `🤝 政策游说与晚宴筹款大获成功，获资助与顾问费 +${fmt(fund)}（注意：政商往来会轻微推高审计热度至 ${sp.heat}）。`;
+      const cost = Math.max(scaleMinUsd(next, 500), Math.round(ppp * 0.12));
+      if (next.money < cost) return { state, ok: false, message: `组织政策听证与人脉晚宴需 ${fmt(cost)}。`, mood: 'hardship' };
+      next.money -= cost;
+      sp.fame = clamp(sp.fame + 9, 0, 100);
+      next.so = clamp(next.so + 5, 0, 100);
+      sp.heat = clamp(sp.heat + 7, 0, 100);
+      const promo = tryPromote(0.5);
+      const msg = promo || `🤝 政策游说与政商答谢晚宴圆满落幕（花费 ${fmt(cost)}），人脉 +5、声望升至 ${sp.fame}/100（审计热度 ${sp.heat}）。`;
       return { state: next, ok: true, message: msg, mood: 'joy' };
     }
     if (actionId === 'run_election') {
-      const cost = Math.max(scaleMinUsd(next, 1500), Math.round(ppp * (0.4 * sp.rank)));
-      if (next.money < cost) return { state, ok: false, message: `竞选宣传需投入 ${fmt(cost)}，资金不足。`, mood: 'hardship' };
+      const cost = Math.max(scaleMinUsd(next, 1500), Math.round(ppp * (0.45 * sp.rank)));
+      if (next.money < cost) return { state, ok: false, message: `竞选宣传与团队经费需投入 ${fmt(cost)}，资金不足。`, mood: 'hardship' };
       next.money -= cost;
-      const winChance = clamp(0.32 + (sp.fame / 100) * 0.45 + (next.so / 100) * 0.2 - sp.rank * 0.06, 0.15, 0.92);
+      const winChance = clamp(0.28 + (sp.fame / 100) * 0.45 + (next.so / 100) * 0.18 - sp.rank * 0.06, 0.14, 0.88);
       if (Math.random() < winChance) {
-        sp.fame = clamp(Math.max(sp.fame + 14, sp.rank * 20), 0, 100);
-        const promo = tryPromote(sp.rank * 20, 1.2);
-        return { state: next, ok: true, message: promo || `🗳️ 竞选大胜！支持率飙升至 ${sp.fame}%！`, mood: 'milestone' };
+        sp.fame = clamp(sp.fame + 14, 0, 100);
+        const promo = tryPromote(1.0);
+        return { state: next, ok: true, message: promo || `🗳️ 选情告捷！支持率大涨至 ${sp.fame}/100！`, mood: 'milestone' };
       }
-      sp.fame = clamp(sp.fame - 6, 0, 100);
-      return { state: next, ok: false, message: `🗳️ 本轮换届以微弱劣势惜败（投入 ${fmt(cost)}），积累民意下届再战！`, mood: 'neutral' };
+      sp.fame = clamp(sp.fame - 5, 0, 100);
+      return { state: next, ok: false, message: `🗳️ 本轮换届以微弱劣势惜败（投入 ${fmt(cost)}），积攒声望下届再战！`, mood: 'neutral' };
     }
   }
 
   // ---- CELEBRITY ----
   if (sp.activePath === 'celebrity') {
     if (actionId === 'shoot_work') {
-      const hit = Math.random() < clamp(0.35 + (vit.appearance + next.so) / 300, 0.25, 0.85);
-      const fee = Math.max(scaleMinUsd(next, 1500), Math.round(ppp * (0.5 + sp.rank * 0.65) * (hit ? 1.8 : 0.7)));
+      const hit = Math.random() < clamp(0.32 + (vit.appearance + next.so) / 310, 0.22, 0.82);
+      const fee = Math.max(scaleMinUsd(next, 1000), Math.round(ppp * (0.4 + sp.rank * 0.55) * (hit ? 1.7 : 0.65)));
       next.money += fee;
-      sp.fame = clamp(sp.fame + (hit ? 15 : 5), 0, 100);
-      const promo = tryPromote(sp.rank * 20, 1.5);
+      sp.fame = clamp(sp.fame + (hit ? 12 : 4), 0, 100);
+      const promo = tryPromote(1.1);
       const msg =
         promo ||
         (hit
@@ -379,11 +399,14 @@ export function performSpecialPathAction(
       return { state: next, ok: true, message: msg, mood: hit ? 'milestone' : 'joy' };
     }
     if (actionId === 'endorsement') {
-      const fee = Math.max(scaleMinUsd(next, 2000), Math.round(ppp * (0.35 + (sp.fame / 100) * 2.4 * sp.rank)));
+      if (sp.fame < 20) {
+        return { state, ok: false, message: '目前人气不足 20，品牌方暂不愿签约高奢代言（先拍作品攒人气吧）。', mood: 'neutral' };
+      }
+      const fee = Math.max(scaleMinUsd(next, 1800), Math.round(ppp * (0.3 + (sp.fame / 100) * 1.9 * sp.rank)));
       next.money += fee;
-      sp.heat = clamp(sp.heat + 6, 0, 100);
-      const msg = `💎 签约顶级品牌全球代言，入账代言费 +${fmt(fee)}（注意核查税务，热度 ${sp.heat}）！`;
-      pushPathLog(next, '高奢商业代言', msg, 'joy', '演艺明星');
+      sp.heat = clamp(sp.heat + 8, 0, 100);
+      const msg = `💎 签约知名品牌商业代言，入账代言费 +${fmt(fee)}（注意合规报税，热度 ${sp.heat}）！`;
+      pushPathLog(next, '商业代言变现', msg, 'joy', '演艺明星');
       return { state: next, ok: true, message: msg, mood: 'joy' };
     }
     if (actionId === 'pr_clean') {
@@ -391,31 +414,34 @@ export function performSpecialPathAction(
       if (next.money < cost) return { state, ok: false, message: `顶级公关团队需 ${fmt(cost)}。`, mood: 'hardship' };
       next.money -= cost;
       sp.heat = clamp(sp.heat - 28, 0, 100);
-      sp.fame = clamp(sp.fame + 7, 0, 100);
-      return { state: next, ok: true, message: `🛡️ 危机公关与慈善通稿齐发（花费 ${fmt(cost)}），口碑回暖且稽查/舆情风险大幅下降！`, mood: 'joy' };
+      sp.fame = clamp(sp.fame + 6, 0, 100);
+      return { state: next, ok: true, message: `🛡️ 危机公关与慈善通稿齐发（花费 ${fmt(cost)}），口碑回暖且舆情/税务风险大幅下降！`, mood: 'joy' };
     }
   }
 
   // ---- ACADEMIA ----
   if (sp.activePath === 'academia') {
     if (actionId === 'lab_research') {
-      next.sm = clamp(next.sm + 4, 0, 99.9);
-      sp.fame = clamp(sp.fame + 11, 0, 100);
-      const promo = tryPromote(sp.rank * 20, 0.8);
-      return { state: next, ok: true, message: promo || `🧪 实验室取得阶段性突破！学识 +4，学术影响力升至 ${sp.fame}/100。`, mood: promo ? 'milestone' : 'joy' };
+      next.sm = clamp(next.sm + 2.5, 0, 99.9);
+      sp.fame = clamp(sp.fame + 9, 0, 100);
+      const promo = tryPromote(0.6);
+      return { state: next, ok: true, message: promo || `🧪 实验室取得阶段性突破！学识 +2.5，学术影响力升至 ${sp.fame}/100。`, mood: promo ? 'milestone' : 'joy' };
     }
     if (actionId === 'patent_transfer') {
-      const payout = Math.max(scaleMinUsd(next, 2200), Math.round(ppp * (0.6 + sp.rank * 0.95) * (next.sm / 70)));
+      if (sp.rank < 2 && sp.fame < 25) {
+        return { state, ok: false, message: '尚无拿得出手的核心专利成果（需声望 ≥ 25 或副教授以上方可商业授权）。', mood: 'neutral' };
+      }
+      const payout = Math.max(scaleMinUsd(next, 2000), Math.round(ppp * (0.5 + sp.rank * 0.85) * (next.sm / 75)));
       next.money += payout;
       const msg = `📜 核心科研专利成功商业化授权，一次性入账技术转化费 +${fmt(payout)}！`;
       pushPathLog(next, '核心专利变现', msg, 'joy', '学术科研');
       return { state: next, ok: true, message: msg, mood: 'joy' };
     }
     if (actionId === 'publish_breakthrough') {
-      const chance = clamp(0.28 + (next.sm / 100) * 0.48 + (sp.fame / 100) * 0.2 - sp.rank * 0.05, 0.15, 0.9);
+      const chance = clamp(0.24 + (next.sm / 100) * 0.45 + (sp.fame / 100) * 0.18 - sp.rank * 0.06, 0.12, 0.86);
       if (Math.random() < chance) {
-        sp.fame = clamp(Math.max(sp.fame + 16, sp.rank * 20), 0, 100);
-        const promo = tryPromote(sp.rank * 20, 2.2);
+        sp.fame = clamp(sp.fame + 14, 0, 100);
+        const promo = tryPromote(1.8);
         return { state: next, ok: true, message: promo || `🏆 论文登上 Nature/Science 封面！学术声望飙升至 ${sp.fame}/100！`, mood: 'milestone' };
       }
       return { state: next, ok: false, message: '🔬 审稿人要求补充对照实验，本轮投稿暂被拒稿，继续打磨数据吧。', mood: 'neutral' };
@@ -426,9 +452,9 @@ export function performSpecialPathAction(
   if (sp.activePath === 'underground') {
     if (actionId === 'gray_arbitrage' || actionId === 'shadow_deal') {
       const isBig = actionId === 'shadow_deal';
-      const heatAdd = isBig ? 26 : 14;
+      const heatAdd = isBig ? 28 : 15;
       sp.heat = clamp(sp.heat + heatAdd, 0, 100);
-      const bustChance = clamp((sp.heat - 25) / 115, 0.05, 0.72);
+      const bustChance = clamp((sp.heat - 22) / 110, 0.06, 0.74);
       if (Math.random() < bustChance) {
         const yrs = isBig ? 4 + Math.floor(Math.random() * 5) : 2 + Math.floor(Math.random() * 3);
         const arrestMsg = triggerArrest(
@@ -441,12 +467,12 @@ export function performSpecialPathAction(
         return { state: next, ok: false, message: arrestMsg, mood: 'hardship' };
       }
       const loot = Math.max(
-        scaleMinUsd(next, isBig ? 8000 : 3200),
-        Math.round(ppp * (isBig ? 2.6 + sp.rank * 1.4 : 1.1 + sp.rank * 0.65))
+        scaleMinUsd(next, isBig ? 6500 : 2600),
+        Math.round(ppp * (isBig ? 2.1 + sp.rank * 1.1 : 0.9 + sp.rank * 0.55))
       );
       next.money += loot;
-      sp.fame = clamp(sp.fame + (isBig ? 14 : 8), 0, 100);
-      const promo = tryPromote(sp.rank * 20, 1.0);
+      sp.fame = clamp(sp.fame + (isBig ? 13 : 8), 0, 100);
+      const promo = tryPromote(0.8);
       const msg =
         promo ||
         `🕶️ ${isBig ? '幕后大单操盘' : '灰色套利'}顺利收官！暗箱入账 +${fmt(loot)}（⚠️ 当前稽查热度 ${sp.heat}/100，过高随时被抓！）`;
@@ -457,16 +483,19 @@ export function performSpecialPathAction(
       const cost = Math.max(scaleMinUsd(next, 2500), Math.round(ppp * (0.6 + sp.rank * 0.35)));
       if (next.money < cost) return { state, ok: false, message: `疏通关系与合规账目整理需 ${fmt(cost)}。`, mood: 'hardship' };
       next.money -= cost;
-      sp.heat = clamp(sp.heat - 36, 0, 100);
+      sp.heat = clamp(sp.heat - 34, 0, 100);
       return { state: next, ok: true, message: `🧊 花费 ${fmt(cost)} 聘请离岸顾问与顶级法务清理痕迹，稽查热度骤降至 ${sp.heat}/100！`, mood: 'joy' };
     }
     if (actionId === 'wash_clean') {
-      const fee = Math.max(scaleMinUsd(next, 4000), Math.round(Math.max(next.money * 0.25, ppp * 1.2)));
+      if (sp.rank < 3) {
+        return { state, ok: false, message: '需先做到 Lv.3「灰色产业巨头」并积累足够资本，才有资格启动全面资产洗白！', mood: 'neutral' };
+      }
+      const fee = Math.max(scaleMinUsd(next, 12000), Math.round(Math.max(next.money * 0.35, ppp * 1.8)));
       if (next.money < fee) return { state, ok: false, message: `补税、慈善捐赠与彻底洗白需预留 ${fmt(fee)}。`, mood: 'hardship' };
       next.money -= fee;
       sp.heat = 0;
       sp.washedClean = true;
-      sp.rank = Math.max(sp.rank, 5);
+      sp.rank = 5;
       if (!sp.achievements.includes(meta.pinnacleAchievement)) {
         sp.achievements.push(meta.pinnacleAchievement);
       }

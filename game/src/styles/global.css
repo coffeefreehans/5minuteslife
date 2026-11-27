@@ -834,11 +834,11 @@ button:disabled {
 .journal-sidebar {
   position: sticky;
   top: 76px;
-  max-height: calc(100vh - 156px);
+  max-height: calc(100vh - 172px);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: 4px;
-  padding-bottom: 12px;
+  padding-bottom: 24px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -864,6 +864,7 @@ button:disabled {
   flex-direction: column;
   gap: 16px;
   min-width: 0;
+  padding-bottom: 110px;
 }
 
 .panel-card {
@@ -902,24 +903,31 @@ button:disabled {
   flex-shrink: 0;
 }
 
-/* Right Page Pill Tabs */
+/* Right Page Pill Tabs — full-width balanced single row, no dead space */
 .story-tabs {
-  display: inline-flex;
-  align-self: flex-start;
-  max-width: 100%;
+  display: flex;
+  width: 100%;
   background: var(--paper-card);
   border: 1px solid var(--rule);
   border-radius: 14px;
   padding: 4px;
-  gap: 3px;
+  gap: 4px;
   box-shadow: var(--shadow-card);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.story-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .story-tab {
-  padding: 6px 11px;
+  flex: 1 1 auto;
+  justify-content: center;
+  padding: 7px 10px;
   border-radius: var(--radius-pill);
-  font-size: 0.8rem;
+  font-size: 0.81rem;
   font-weight: 500;
   color: var(--muted);
   display: inline-flex;
@@ -927,6 +935,11 @@ button:disabled {
   gap: 5px;
   white-space: nowrap;
   transition: background-color var(--dur-fast), color var(--dur-fast);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .story-tab[aria-selected='true'] {

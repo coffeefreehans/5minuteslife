@@ -211,13 +211,13 @@ export function getHistoricalCycle(year: number): {
     return { label: '激进加息与估值杀', tone: 'recession', equityShock: -0.11, goldShock: 0.07, reitsShock: -0.14, techShock: -0.28 };
   }
   if (year >= 2024 && year <= 2032) {
-    return { label: 'AI 算力与科技浪潮', tone: 'boom', equityShock: 0.09, goldShock: 0.06, reitsShock: 0.03, techShock: 0.22 };
+    return { label: 'AI 算力与科技浪潮', tone: 'boom', equityShock: 0.04, goldShock: 0.03, reitsShock: 0.01, techShock: 0.11 };
   }
   if (year >= 2035 && year <= 2037) {
-    return { label: '全球主权债务重构', tone: 'crisis', equityShock: -0.19, goldShock: 0.22, reitsShock: -0.16, techShock: -0.24 };
+    return { label: '全球主权债务重构', tone: 'crisis', equityShock: -0.16, goldShock: 0.16, reitsShock: -0.14, techShock: -0.22 };
   }
   if (year >= 2042 && year <= 2050) {
-    return { label: '核聚变与航天爆发期', tone: 'boom', equityShock: 0.11, goldShock: 0.03, reitsShock: 0.08, techShock: 0.25 };
+    return { label: '核聚变与航天爆发期', tone: 'boom', equityShock: 0.06, goldShock: 0.02, reitsShock: 0.04, techShock: 0.14 };
   }
   // Procedural periodic wave for other years
   const wave = Math.sin(year * 0.55);
@@ -352,11 +352,13 @@ export function closeLeveragedPosition(
 }
 
 export function getCreditLoanLimit(state: LifeState): number {
+  if (state.age < 18) return 0;
   const ppp = getEffectiveNominalPpp(state.country, state.year);
-  const incomeCap = Math.max(ppp * 1.2, state.income * 2.5);
-  const qBonus = 0.7 + state.q * 0.35;
-  const criminalPenalty = (state.activities?.vitality.criminalRecord ?? 0) > 0 ? 0.35 : 1;
-  return Math.round(incomeCap * qBonus * criminalPenalty);
+  const incomeCap = state.income > 0 ? state.income * 1.8 : ppp * 0.25;
+  const assetBonus = Math.min(ppp * 1.5, Math.max(0, state.money) * 0.35);
+  const qFactor = 0.75 + state.q * 0.15;
+  const criminalPenalty = (state.activities?.vitality.criminalRecord ?? 0) > 0 ? 0.25 : 1;
+  return Math.max(0, Math.round((incomeCap + assetBonus) * qFactor * criminalPenalty));
 }
 
 export function takeBankLoan(
@@ -749,21 +751,27 @@ export function settleDeepFinanceAndDynastyTick(
 
     const noise = (Math.random() * 2 - 1) * def.volatility;
     const rawRet = def.baseDrift + macro.inflationRate * def.inflationBeta + shock + noise;
-    const ret = clamp(rawRet, -0.68, 1.35);
+    const maxUp = def.key === 'cryptoTech' ? 0.75 : def.key === 'growthStocks' ? 0.45 : def.key === 'bonds' ? 0.12 : 0.32;
+    const maxDown = def.key === 'cryptoTech' ? -0.55 : def.key === 'growthStocks' ? -0.38 : def.key === 'bonds' ? -0.06 : -0.28;
+    const ret = clamp(rawRet, maxDown, maxUp);
 
     q.lastReturn = Math.round(ret * 1000) / 1000;
-    q.price = Math.max(8, Math.round(q.price * (1 + ret) * 10) / 10);
+    q.price = Math.max(10, Math.round(q.price * (1 + ret) * 10) / 10);
     q.history = [...q.history.slice(-9), q.price];
 
-    // Apply return to new spot buckets (bankDeposit/indexFund/growthStocks already settled or unify here!)
+    // Apply the EXACT SAME quote return to ALL 6 market spot buckets!
     if (def.key === 'bonds' && port.bonds > 0) {
       port.bonds = Math.max(0, Math.round(port.bonds * (1 + ret)));
     } else if (def.key === 'gold' && port.gold > 0) {
       port.gold = Math.max(0, Math.round(port.gold * (1 + ret)));
     } else if (def.key === 'reits' && port.reits > 0) {
-      const div = Math.round(port.reits * 0.045);
+      const div = Math.round(port.reits * 0.042);
       state.money += div;
       port.reits = Math.max(0, Math.round(port.reits * (1 + ret * 0.85)));
+    } else if (def.key === 'indexFund' && port.indexFund > 0) {
+      port.indexFund = Math.max(0, Math.round(port.indexFund * (1 + ret)));
+    } else if (def.key === 'growthStocks' && port.growthStocks > 0) {
+      port.growthStocks = Math.max(0, Math.round(port.growthStocks * (1 + ret)));
     } else if (def.key === 'cryptoTech' && port.cryptoTech > 0) {
       port.cryptoTech = Math.max(0, Math.round(port.cryptoTech * (1 + ret)));
     }

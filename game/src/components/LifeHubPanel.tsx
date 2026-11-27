@@ -24,7 +24,6 @@ import {
   getBusinessStartupCost,
   getChildProgramCost,
   getLeisureCost,
-  getMacroEconomyForYear,
   getPartnerActionCost,
   getPropertyPrice,
   getVehiclePrice,
@@ -44,9 +43,7 @@ import {
   type ActivityActionResult,
 } from '../engine';
 import { useI18n } from '../i18n';
-import { FinanceMarketSection } from './FinanceMarketSection';
 import { CollateralSiblingsPanel, HeirloomsPanel } from './DynastyAssetsSection';
-import { SpecialPathsSection } from './SpecialPathsSection';
 
 export type LifeSubTab = 'career' | 'assets' | 'social';
 
@@ -98,7 +95,6 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
 
   const act = useMemo(() => ensureActivities(life), [life]);
   const vit = act.vitality;
-  const macro = useMemo(() => getMacroEconomyForYear(life.country, life.year), [life.country, life.year]);
   const jobListings = useMemo(() => generateJobListings(life), [life.year, life.age, life.sm]);
   const livingChildren = useMemo(
     () => (life.relations ?? []).filter((r) => r.role === 'child' && r.alive),
@@ -168,15 +164,9 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
             </button>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: '0.76rem' }}>
-            <span className="tag tag--honey">
-              {t(`macro.${macro.regime}`)} {macro.inflationRate >= 0 ? '+' : ''}
-              {(macro.inflationRate * 100).toFixed(1)}% · CPI {macro.cpiIndex.toFixed(2)}
-            </span>
-            {vit.jailYearsLeft > 0 && (
-              <span className="tag tag--terracotta">{t('lifeHub.inJail', { n: vit.jailYearsLeft })}</span>
-            )}
-          </div>
+          {vit.jailYearsLeft > 0 && (
+            <span className="tag tag--terracotta">{t('lifeHub.inJail', { n: vit.jailYearsLeft })}</span>
+          )}
         </div>
 
         {feedback && (
@@ -235,13 +225,6 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
             </section>
           ) : (
             <>
-              <SpecialPathsSection
-                life={life}
-                currency={currency}
-                formatMoney={formatMoney}
-                onAction={handleAction}
-              />
-
               <section className="paper-card panel-card">
                 <div className="panel-title">
                   <span>{t('lifeHub.workTitle', { job: life.occupation })}</span>
@@ -329,29 +312,32 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                         style={{ width: '100%', maxWidth: 320, padding: '6px 10px', borderRadius: 8, border: '1px solid var(--rule)', background: 'var(--paper)', color: 'var(--ink)', fontSize: '0.8rem' }}
                       />
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
                       {(Object.keys(BUSINESS_TEMPLATES) as BusinessIndustry[]).map((ind) => {
                         const tpl = BUSINESS_TEMPLATES[ind];
                         const cost = getBusinessStartupCost(life, ind);
+                        const needed = useBizLoan ? Math.round(cost * 0.25) : cost;
+                        const cantAfford = life.money < needed || vit.jailYearsLeft > 0;
                         return (
-                          <div key={ind} className="country-stat-cell" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 8 }}>
+                          <div key={ind} className="country-stat-cell" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 8, padding: '10px 12px' }}>
                             <div>
-                              <div style={{ fontWeight: 700, fontSize: '0.84rem' }}>{tpl.icon} {t(`lifeHub.ind_${ind}`)}</div>
-                              <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: 3 }}>{t(`lifeHub.ind_${ind}_desc`)}</div>
+                              <div style={{ fontWeight: 700, fontSize: '0.84rem' }}>{tpl.icon} {tpl.label}</div>
+                              <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: 3 }}>{tpl.desc}</div>
                             </div>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                               <span className="finance-val" style={{ fontSize: '0.78rem', color: 'var(--terracotta)' }}>
-                                {formatMoney(useBizLoan ? Math.round(cost * 0.25) : cost, currency)}
+                                {formatMoney(needed, currency)}
                               </span>
                               <button
                                 type="button"
                                 className="btn btn--primary btn--xs"
+                                disabled={cantAfford}
                                 onClick={() => {
                                   handleAction(startBusiness(life, ind, bizNameInput, useBizLoan, fmt));
                                   setBizNameInput('');
                                 }}
                               >
-                                {t('lifeHub.btnStartBiz')}
+                                {cantAfford ? '资金不足' : t('lifeHub.btnStartBiz')}
                               </button>
                             </div>
                           </div>
@@ -369,17 +355,17 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                 <div className="panel-title">
                   <span>{t('lifeHub.jobBoardTitle', { year: life.year })}</span>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 9 }}>
                   {jobListings.map((job) => (
-                    <div key={job.id} className="country-stat-cell" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <div>
+                    <div key={job.id} className="country-stat-cell" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '10px 12px' }}>
+                      <div style={{ minWidth: 0 }}>
                         <div style={{ fontWeight: 700, fontSize: '0.83rem' }}>{job.title}</div>
-                        <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>{job.companyName} · {job.desc}</div>
-                        <div className="finance-val" style={{ fontSize: '0.78rem', color: 'var(--pine)', marginTop: 2 }}>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--muted)', marginTop: 2 }}>{job.companyName} · {job.desc}</div>
+                        <div className="finance-val" style={{ fontSize: '0.78rem', color: 'var(--pine)', marginTop: 3 }}>
                           {formatMoney(job.annualSalary, currency)}{t('common.perYear')}
                         </div>
                       </div>
-                      <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(applyForJob(life, job, fmt))}>
+                      <button type="button" className="btn btn--secondary btn--xs" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} onClick={() => handleAction(applyForJob(life, job, fmt))}>
                         {t('lifeHub.btnApply')}
                       </button>
                     </div>
@@ -439,9 +425,6 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                   <input type="checkbox" checked={useMortgage} onChange={(e) => setUseMortgage(e.target.checked)} />
                   {t('lifeHub.mortgageCheck')}
                 </label>
-                <button type="button" className="btn btn--ghost btn--xs" onClick={onOpenLegacySpend}>
-                  {t('lifeHub.moreSpend')}
-                </button>
               </div>
             </div>
 
@@ -475,22 +458,29 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
             )}
 
             {life.age >= 18 ? (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 8 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 9 }}>
                 {(Object.keys(PROPERTY_CATALOG) as PropertyType[]).map((pt) => {
                   const tpl = PROPERTY_CATALOG[pt];
                   const price = getPropertyPrice(life, pt);
+                  const needed = useMortgage ? Math.round(price * 0.3) : price;
+                  const cantAfford = life.money < needed || vit.jailYearsLeft > 0;
                   return (
-                    <div key={pt} className="country-stat-cell" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 6 }}>
+                    <div key={pt} className="country-stat-cell" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 6, padding: '10px 12px' }}>
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: '0.82rem' }}>{tpl.icon} {t(`lifeHub.prop_${pt}`)}</div>
-                        <div style={{ fontSize: '0.7rem', color: 'var(--muted)', marginTop: 2 }}>{t(`lifeHub.prop_${pt}_desc`)}</div>
+                        <div style={{ fontWeight: 700, fontSize: '0.82rem' }}>{tpl.icon} {tpl.label}</div>
+                        <div style={{ fontSize: '0.7rem', color: 'var(--muted)', marginTop: 2 }}>{tpl.desc}</div>
                       </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }}>
                         <span className="finance-val" style={{ fontSize: '0.74rem', color: 'var(--pine)' }}>
-                          {useMortgage ? t('lifeHub.downPayment', { amount: formatMoney(Math.round(price * 0.3), currency) }) : formatMoney(price, currency)}
+                          {useMortgage ? t('lifeHub.downPayment', { amount: formatMoney(needed, currency) }) : formatMoney(price, currency)}
                         </span>
-                        <button type="button" className="btn btn--primary btn--xs" onClick={() => handleAction(buyProperty(life, pt, useMortgage, fmt))}>
-                          {t('lifeHub.btnBuy')}
+                        <button
+                          type="button"
+                          className="btn btn--primary btn--xs"
+                          disabled={cantAfford}
+                          onClick={() => handleAction(buyProperty(life, pt, useMortgage, fmt))}
+                        >
+                          {cantAfford ? '资金不足' : t('lifeHub.btnBuy')}
                         </button>
                       </div>
                     </div>
@@ -501,14 +491,6 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
               <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>{t('lifeHub.adultOnlyProp')}</div>
             )}
           </section>
-
-          {/* Deepened Era Financial Market (7 Assets + Sparklines + 2x-5x Leverage/Short + Bank Loans) */}
-          <FinanceMarketSection
-            life={life}
-            currency={currency}
-            formatMoney={formatMoney}
-            onAction={handleAction}
-          />
 
           {life.age >= 16 && (
             <section className="paper-card panel-card">
@@ -525,17 +507,25 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
                   ))}
                 </div>
               )}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 8 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 9 }}>
                 {(Object.keys(VEHICLE_CATALOG) as VehicleType[]).map((vt) => {
                   const tpl = VEHICLE_CATALOG[vt];
                   const price = getVehiclePrice(life, vt);
+                  const cantAfford = life.money < price || vit.jailYearsLeft > 0;
                   return (
-                    <div key={vt} className="country-stat-cell" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <div key={vt} className="country-stat-cell" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '10px 12px' }}>
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: '0.8rem' }}>{tpl.icon} {t(`lifeHub.veh_${vt}`)}</div>
-                        <div className="finance-val" style={{ fontSize: '0.73rem', color: 'var(--muted)' }}>{formatMoney(price, currency)}</div>
+                        <div style={{ fontWeight: 700, fontSize: '0.82rem' }}>{tpl.icon} {tpl.label}</div>
+                        <div className="finance-val" style={{ fontSize: '0.73rem', color: 'var(--muted)', marginTop: 2 }}>{formatMoney(price, currency)}</div>
                       </div>
-                      <button type="button" className="btn btn--secondary btn--xs" onClick={() => handleAction(buyVehicle(life, vt, fmt))}>{t('lifeHub.btnBuyVeh')}</button>
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--xs"
+                        disabled={cantAfford}
+                        onClick={() => handleAction(buyVehicle(life, vt, fmt))}
+                      >
+                        {cantAfford ? '资金不足' : t('lifeHub.btnBuyVeh')}
+                      </button>
                     </div>
                   );
                 })}
