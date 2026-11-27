@@ -43,9 +43,11 @@ import {
   type ActivityActionResult,
 } from '../engine';
 import { useI18n } from '../i18n';
+import { FinanceMarketSection } from './FinanceMarketSection';
 import { CollateralSiblingsPanel, HeirloomsPanel } from './DynastyAssetsSection';
+import { SpecialPathsSection } from './SpecialPathsSection';
 
-export type LifeSubTab = 'career' | 'assets' | 'social';
+export type LifeSubTab = 'career' | 'assets' | 'social' | 'finance' | 'special';
 
 interface LifeHubPanelProps {
   life: LifeState;
@@ -162,6 +164,20 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
             >
               🧬 旁系与婚恋
             </button>
+            <button
+              type="button"
+              className={`btn btn--sm ${subTab === 'finance' ? 'btn--pine' : 'btn--secondary'}`}
+              onClick={() => setSubTab('finance')}
+            >
+              📈 金融
+            </button>
+            <button
+              type="button"
+              className={`btn btn--sm ${subTab === 'special' ? 'btn--pine' : vit.jailYearsLeft > 0 ? 'btn--primary' : 'btn--secondary'}`}
+              onClick={() => setSubTab('special')}
+            >
+              {vit.jailYearsLeft > 0 ? `⛓️ 狱中(${vit.jailYearsLeft}年)` : '✨ 路线'}
+            </button>
           </div>
 
           {vit.jailYearsLeft > 0 && (
@@ -209,6 +225,26 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
           </div>
         )}
       </section>
+
+      {/* ================= SUB-TAB 4: ERA FINANCIAL MARKET ================= */}
+      {subTab === 'finance' && (
+        <FinanceMarketSection
+          life={life}
+          currency={currency}
+          formatMoney={formatMoney}
+          onAction={handleAction}
+        />
+      )}
+
+      {/* ================= SUB-TAB 5: 4 SPECIAL LIFE PATHS & PRISON ================= */}
+      {subTab === 'special' && (
+        <SpecialPathsSection
+          life={life}
+          currency={currency}
+          formatMoney={formatMoney}
+          onAction={handleAction}
+        />
+      )}
 
       {/* ================= SUB-TAB 1: CAREER & ENTREPRENEURSHIP ================= */}
       {subTab === 'career' && (

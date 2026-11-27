@@ -20,15 +20,12 @@ import { ReflectionCard } from './ReflectionCard';
 import { PeerDrawer } from './PeerDrawer';
 import { LifeHubPanel, type LifeSubTab } from './LifeHubPanel';
 import { OnlineWorldPanel } from './OnlineWorldPanel';
-import { FinanceMarketSection } from './FinanceMarketSection';
-import { SpecialPathsSection } from './SpecialPathsSection';
 import {
   computeTotalNetWorth,
   ensureActivities,
   getEffectiveNominalPpp,
   getMacroEconomyForYear,
   interactWithPerson,
-  type ActivityActionResult,
 } from '../engine';
 import {
   LifeMapGrid,
@@ -39,7 +36,7 @@ import {
 import { useI18n } from '../i18n';
 
 export type PlaybackSpeed = 1 | 2 | 4 | 8 | 12 | 16;
-type StoryTab = 'story' | 'finance' | 'special' | 'life' | 'world' | 'atlas' | 'country';
+type StoryTab = 'story' | 'life' | 'world' | 'atlas' | 'country';
 
 interface TimelineScreenProps {
   life: LifeState;
@@ -215,14 +212,6 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
   const [compareHomeProfile, setCompareHomeProfile] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
-  const [directActionFeedback, setDirectActionFeedback] = useState<{ text: string; mood: string } | null>(null);
-
-  const handleDirectActivityAction = (res: ActivityActionResult) => {
-    setDirectActionFeedback({ text: res.message, mood: res.mood });
-    if (res.state !== life && onUpdateLife) {
-      onUpdateLife(res.state);
-    }
-  };
 
   const isPausedForChoice = Boolean(pendingDecision || pendingReflection);
 
@@ -863,33 +852,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               aria-selected={activeTab === 'story'}
               onClick={() => setActiveTab('story')}
             >
-              📖 故事
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className="story-tab"
-              aria-selected={activeTab === 'finance'}
-              onClick={() => {
-                setDirectActionFeedback(null);
-                setActiveTab('finance');
-              }}
-            >
-              📈 金融
-            </button>
-            <button
-              type="button"
-              role="tab"
-              className="story-tab"
-              aria-selected={activeTab === 'special'}
-              onClick={() => {
-                setDirectActionFeedback(null);
-                setActiveTab('special');
-              }}
-            >
-              {ensureActivities(life).vitality.jailYearsLeft > 0
-                ? `⛓️ 狱中(${ensureActivities(life).vitality.jailYearsLeft}年)`
-                : '✨ 路线'}
+              {t('timeline.tabStory')}
             </button>
             <button
               type="button"
@@ -898,7 +861,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               aria-selected={activeTab === 'life'}
               onClick={() => setActiveTab('life')}
             >
-              💼 生活
+              {t('timelineExtra.tabLife')}
             </button>
             <button
               type="button"
@@ -907,7 +870,7 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               aria-selected={activeTab === 'world'}
               onClick={() => setActiveTab('world')}
             >
-              🌐 世界
+              {t('timelineExtra.tabWorld')}
             </button>
             <button
               type="button"
@@ -916,8 +879,8 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               aria-selected={activeTab === 'atlas'}
               onClick={() => setActiveTab('atlas')}
             >
-              🗺️ 图谱
-              <span style={{ fontSize: '0.7rem', opacity: 0.85 }}>
+              {t('timeline.tabAtlas')}
+              <span style={{ fontSize: '0.72rem', opacity: 0.85 }}>
                 ({alivePeersCount}/{life.peers.length})
               </span>
             </button>
@@ -928,69 +891,9 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               aria-selected={activeTab === 'country'}
               onClick={() => setActiveTab('country')}
             >
-              🌍 国情
+              {t('timeline.tabCountry')}
             </button>
           </nav>
-
-          {/* TAB: 📈 时代金融市场 (直接主标签页入口) */}
-          {activeTab === 'finance' && onUpdateLife && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {directActionFeedback && (
-                <div
-                  className="paper-card"
-                  style={{
-                    padding: '9px 14px',
-                    fontSize: '0.82rem',
-                    background:
-                      directActionFeedback.mood === 'hardship'
-                        ? 'rgba(181,65,60,0.09)'
-                        : directActionFeedback.mood === 'milestone'
-                          ? 'rgba(200,155,60,0.14)'
-                          : 'rgba(46,90,76,0.08)',
-                    borderColor: 'var(--rule)',
-                  }}
-                >
-                  {directActionFeedback.text}
-                </div>
-              )}
-              <FinanceMarketSection
-                life={life}
-                currency={currency}
-                formatMoney={formatMoney}
-                onAction={handleDirectActivityAction}
-              />
-            </div>
-          )}
-
-          {/* TAB: ✨ 4 大特殊人生路线与狱中改造 (直接主标签页入口) */}
-          {activeTab === 'special' && onUpdateLife && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {directActionFeedback && (
-                <div
-                  className="paper-card"
-                  style={{
-                    padding: '9px 14px',
-                    fontSize: '0.82rem',
-                    background:
-                      directActionFeedback.mood === 'hardship'
-                        ? 'rgba(181,65,60,0.09)'
-                        : directActionFeedback.mood === 'milestone'
-                          ? 'rgba(200,155,60,0.14)'
-                          : 'rgba(46,90,76,0.08)',
-                    borderColor: 'var(--rule)',
-                  }}
-                >
-                  {directActionFeedback.text}
-                </div>
-              )}
-              <SpecialPathsSection
-                life={life}
-                currency={currency}
-                formatMoney={formatMoney}
-                onAction={handleDirectActivityAction}
-              />
-            </div>
-          )}
 
           {/* TAB: 💼 事业与生活 (原生融入故事书页) */}
           {activeTab === 'life' && onUpdateLife && (
