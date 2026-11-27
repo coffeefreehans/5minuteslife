@@ -48,7 +48,7 @@ import { FinanceMarketSection } from './FinanceMarketSection';
 import { CollateralSiblingsPanel, HeirloomsPanel } from './DynastyAssetsSection';
 import { SpecialPathsSection } from './SpecialPathsSection';
 
-export type LifeSubTab = 'career' | 'assets' | 'social';
+export type LifeSubTab = 'finance' | 'special' | 'career' | 'assets' | 'social';
 
 interface LifeHubPanelProps {
   life: LifeState;
@@ -147,6 +147,20 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button
               type="button"
+              className={`btn btn--sm ${subTab === 'finance' ? 'btn--pine' : 'btn--secondary'}`}
+              onClick={() => setSubTab('finance')}
+            >
+              📈 金融·杠杆
+            </button>
+            <button
+              type="button"
+              className={`btn btn--sm ${subTab === 'special' ? 'btn--pine' : 'btn--secondary'}`}
+              onClick={() => setSubTab('special')}
+            >
+              {vit.jailYearsLeft > 0 ? `⛓️ 狱中(${vit.jailYearsLeft}年)` : '✨ 特殊路线'}
+            </button>
+            <button
+              type="button"
               className={`btn btn--sm ${subTab === 'career' ? 'btn--pine' : 'btn--secondary'}`}
               onClick={() => setSubTab('career')}
             >
@@ -157,14 +171,14 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
               className={`btn btn--sm ${subTab === 'assets' ? 'btn--pine' : 'btn--secondary'}`}
               onClick={() => setSubTab('assets')}
             >
-              {t('lifeHub.tabAssets')}
+              🏺 传家宝与房车
             </button>
             <button
               type="button"
               className={`btn btn--sm ${subTab === 'social' ? 'btn--pine' : 'btn--secondary'}`}
               onClick={() => setSubTab('social')}
             >
-              {t('lifeHub.tabSocial')}
+              🧬 旁系与婚恋
             </button>
           </div>
 
@@ -220,6 +234,26 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
         )}
       </section>
 
+      {/* ================= SUB-TAB: ERA FINANCIAL MARKET & LEVERAGE ================= */}
+      {subTab === 'finance' && (
+        <FinanceMarketSection
+          life={life}
+          currency={currency}
+          formatMoney={formatMoney}
+          onAction={handleAction}
+        />
+      )}
+
+      {/* ================= SUB-TAB: 4 SPECIAL LIFE PATHS & PRISON ================= */}
+      {subTab === 'special' && (
+        <SpecialPathsSection
+          life={life}
+          currency={currency}
+          formatMoney={formatMoney}
+          onAction={handleAction}
+        />
+      )}
+
       {/* ================= SUB-TAB 1: CAREER & ENTREPRENEURSHIP ================= */}
       {subTab === 'career' && (
         <>
@@ -235,13 +269,6 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
             </section>
           ) : (
             <>
-              <SpecialPathsSection
-                life={life}
-                currency={currency}
-                formatMoney={formatMoney}
-                onAction={handleAction}
-              />
-
               <section className="paper-card panel-card">
                 <div className="panel-title">
                   <span>{t('lifeHub.workTitle', { job: life.occupation })}</span>
@@ -422,6 +449,14 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
             </section>
           )}
 
+          {/* Dynasty Heirlooms Showcase & Auction Shop (Top of Assets!) */}
+          <HeirloomsPanel
+            life={life}
+            currency={currency}
+            formatMoney={formatMoney}
+            onAction={handleAction}
+          />
+
           {/* Real Estate */}
           <section className="paper-card panel-card">
             <div className="panel-title">
@@ -493,22 +528,6 @@ export const LifeHubPanel: React.FC<LifeHubPanelProps> = ({
               <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>{t('lifeHub.adultOnlyProp')}</div>
             )}
           </section>
-
-          {/* Deepened Era Financial Market (7 Assets + Sparklines + 2x-5x Leverage/Short + Bank Loans) */}
-          <FinanceMarketSection
-            life={life}
-            currency={currency}
-            formatMoney={formatMoney}
-            onAction={handleAction}
-          />
-
-          {/* Dynasty Heirlooms Showcase & Auction Shop */}
-          <HeirloomsPanel
-            life={life}
-            currency={currency}
-            formatMoney={formatMoney}
-            onAction={handleAction}
-          />
 
           {life.age >= 16 && (
             <section className="paper-card panel-card">

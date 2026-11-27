@@ -134,7 +134,19 @@ export const CollateralSiblingsPanel: React.FC<CollateralSiblingsPanelProps> = (
   const relatives = (act.collateralRelatives ?? []).filter((r) => r.alive);
   const fmt = (usd: number) => formatMoney(usd, currency);
 
-  if (relatives.length === 0) return null;
+  if (relatives.length === 0) {
+    return (
+      <section className="paper-card panel-card">
+        <div className="panel-title">
+          <span>🧬 家族旁系与手足动态</span>
+          <span className="tag">第 {life.generation} 代</span>
+        </div>
+        <div style={{ fontSize: '0.78rem', color: 'var(--muted)', lineHeight: 1.6 }}>
+          当前暂无分家旁系。当你去世并在结局公证书里为其他子女分配遗产份额（亲近值/均分/自定义百分比）后，未选中的手足会带着各自遗产作为活体 NPC 出现在这里——独立创业、发财或破产，随时可走动、借贷、合资分红！
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="paper-card panel-card">

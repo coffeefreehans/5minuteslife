@@ -23,9 +23,12 @@ import { OnlineWorldPanel } from './OnlineWorldPanel';
 import {
   computeTotalNetWorth,
   ensureActivities,
+  ensureMarketState,
+  ensureSpecialPath,
   getEffectiveNominalPpp,
   getMacroEconomyForYear,
   interactWithPerson,
+  SPECIAL_PATHS,
 } from '../engine';
 import {
   LifeMapGrid,
@@ -894,6 +897,68 @@ export const TimelineScreen: React.FC<TimelineScreenProps> = ({
               {t('timeline.tabCountry')}
             </button>
           </nav>
+
+          {/* Instant 1-Click Gameplay Entry Strip (Finance / Special Paths / Heirlooms / Collateral Siblings) */}
+          {onUpdateLife && (() => {
+            const actSnap = ensureActivities(life);
+            const mktSnap = ensureMarketState(life);
+            const spSnap = ensureSpecialPath(life);
+            const heirloomCount = actSnap.heirlooms?.length ?? 0;
+            const sibCount = (actSnap.collateralRelatives ?? []).filter((r) => r.alive).length;
+            const inJail = actSnap.vitality.jailYearsLeft > 0;
+            const activePathLabel = inJail
+              ? `⛓️ 狱中(${actSnap.vitality.jailYearsLeft}年)`
+              : spSnap.activePath
+                ? `${SPECIAL_PATHS[spSnap.activePath].icon} ${SPECIAL_PATHS[spSnap.activePath].ranks[Math.max(0, spSnap.rank - 1)]}`
+                : '✨ 特殊路线(政/星/研/灰)';
+            const jumpToLife = (target: LifeSubTab) => {
+              setLifeSubTab(target);
+              setActiveTab('life');
+            };
+            return (
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 6,
+                  flexWrap: 'wrap',
+                  marginBottom: 10,
+                  padding: '7px 10px',
+                  borderRadius: 'var(--radius-sm, 10px)',
+                  background: 'var(--paper-warm, #F4EFE6)',
+                  border: '1px solid var(--rule, #E2D9C8)',
+                }}
+              >
+                <button
+                  type="button"
+                  className={`btn btn--xs ${activeTab === 'life' && lifeSubTab === 'finance' ? 'btn--pine' : 'btn--secondary'}`}
+                  onClick={() => jumpToLife('finance')}
+                >
+                  📈 金融·杠杆 ({mktSnap.cycleLabel})
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn--xs ${activeTab === 'life' && lifeSubTab === 'special' ? 'btn--pine' : inJail ? 'btn--primary' : 'btn--secondary'}`}
+                  onClick={() => jumpToLife('special')}
+                >
+                  {activePathLabel}
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn--xs ${activeTab === 'life' && lifeSubTab === 'assets' ? 'btn--pine' : 'btn--secondary'}`}
+                  onClick={() => jumpToLife('assets')}
+                >
+                  🏺 传家宝({heirloomCount})
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn--xs ${activeTab === 'life' && lifeSubTab === 'social' ? 'btn--pine' : 'btn--secondary'}`}
+                  onClick={() => jumpToLife('social')}
+                >
+                  🧬 旁系家族({sibCount})
+                </button>
+              </div>
+            );
+          })()}
 
           {/* TAB: 💼 事业与生活 (原生融入故事书页) */}
           {activeTab === 'life' && onUpdateLife && (
