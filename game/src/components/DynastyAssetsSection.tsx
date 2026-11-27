@@ -71,41 +71,42 @@ export const HeirloomsPanel: React.FC<HeirloomsPanelProps> = ({
         </div>
       )}
 
-      {life.age >= 18 ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: 8 }}>
-          {HEIRLOOM_CATALOG.map((tpl) => {
-            const price = getHeirloomPrice(life, tpl.id);
-            return (
-              <div
-                key={tpl.id}
-                className="country-stat-cell"
-                style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 6 }}
-              >
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.8rem' }}>
-                    {tpl.icon} {tpl.name}
-                  </div>
-                  <div style={{ fontSize: '0.69rem', color: 'var(--muted)', marginTop: 2 }}>{tpl.story}</div>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span className="finance-val" style={{ fontSize: '0.75rem', color: 'var(--pine)' }}>
-                    {fmt(price)}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn--secondary btn--xs"
-                    onClick={() => onAction(buyHeirloom(life, tpl.id, fmt))}
-                  >
-                    竞拍收藏
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+      {life.age < 18 && (
+        <div style={{ fontSize: '0.75rem', color: 'var(--muted)', marginBottom: 8 }}>
+          📌 当前 {life.age} 岁（藏品图鉴预览中）：年满 18 岁即可竞拍收藏传家宝，去世后直接传给下一代并复利升值。
         </div>
-      ) : (
-        <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>年满 18 岁可参与古董拍卖行竞拍传家宝。</div>
       )}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: 8 }}>
+        {HEIRLOOM_CATALOG.map((tpl) => {
+          const price = getHeirloomPrice(life, tpl.id);
+          return (
+            <div
+              key={tpl.id}
+              className="country-stat-cell"
+              style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 6 }}
+            >
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '0.8rem' }}>
+                  {tpl.icon} {tpl.name}
+                </div>
+                <div style={{ fontSize: '0.69rem', color: 'var(--muted)', marginTop: 2 }}>{tpl.story}</div>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="finance-val" style={{ fontSize: '0.75rem', color: 'var(--pine)' }}>
+                  {fmt(price)}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--xs"
+                  onClick={() => onAction(buyHeirloom(life, tpl.id, fmt))}
+                >
+                  竞拍收藏
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </section>
   );
 };
@@ -139,10 +140,10 @@ export const CollateralSiblingsPanel: React.FC<CollateralSiblingsPanelProps> = (
       <section className="paper-card panel-card">
         <div className="panel-title">
           <span>🧬 家族旁系与手足动态</span>
-          <span className="tag">第 {life.generation} 代</span>
+          <span className="tag tag--honey">代际联动</span>
         </div>
-        <div style={{ fontSize: '0.78rem', color: 'var(--muted)', lineHeight: 1.6 }}>
-          当前暂无分家旁系。当你去世并在结局公证书里为其他子女分配遗产份额（亲近值/均分/自定义百分比）后，未选中的手足会带着各自遗产作为活体 NPC 出现在这里——独立创业、发财或破产，随时可走动、借贷、合资分红！
+        <div style={{ fontSize: '0.78rem', color: 'var(--muted)', lineHeight: 1.65 }}>
+          第 1 代离世立遗嘱分家产时，你分给其他子女（无论按亲近值还是自定义百分比）的遗产份额将直接化作他们的启动资金；进入第 2 代后，他们会作为独立活体 NPC 在这里创业、腾飞或破产，随时与你登门走动、借钱资助、合资入股分红！
         </div>
       </section>
     );

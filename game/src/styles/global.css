@@ -902,28 +902,30 @@ button:disabled {
   flex-shrink: 0;
 }
 
-/* Right Page 3 Pill Tabs */
+/* Right Page Pill Tabs */
 .story-tabs {
   display: inline-flex;
   align-self: flex-start;
+  max-width: 100%;
   background: var(--paper-card);
   border: 1px solid var(--rule);
-  border-radius: var(--radius-pill);
+  border-radius: 14px;
   padding: 4px;
-  gap: 4px;
+  gap: 3px;
   box-shadow: var(--shadow-card);
   flex-wrap: wrap;
 }
 
 .story-tab {
-  padding: 7px 16px;
+  padding: 6px 11px;
   border-radius: var(--radius-pill);
-  font-size: 0.84rem;
+  font-size: 0.8rem;
   font-weight: 500;
   color: var(--muted);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  white-space: nowrap;
   transition: background-color var(--dur-fast), color var(--dur-fast);
 }
 

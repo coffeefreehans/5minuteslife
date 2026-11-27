@@ -78,19 +78,6 @@ export const FinanceMarketSection: React.FC<FinanceMarketSectionProps> = ({
   const loans = act.loans ?? [];
   const levPositions = act.leveragedPositions ?? [];
 
-  if (life.age < 16) {
-    return (
-      <section className="paper-card panel-card">
-        <div className="panel-title">
-          <span>📈 时代金融市场 · {life.year} 年</span>
-        </div>
-        <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
-          年满 16 岁可开立现货理财账户，年满 18 岁解锁杠杆做空与银行抵押贷款。
-        </div>
-      </section>
-    );
-  }
-
   return (
     <section className="paper-card panel-card">
       <div className="panel-title">
@@ -107,6 +94,24 @@ export const FinanceMarketSection: React.FC<FinanceMarketSectionProps> = ({
           宏观周期：{market.cycleLabel}
         </span>
       </div>
+
+      {life.age < 18 && (
+        <div
+          style={{
+            marginBottom: 10,
+            padding: '7px 10px',
+            borderRadius: 8,
+            fontSize: '0.76rem',
+            background: 'rgba(200,155,60,0.12)',
+            border: '1px solid var(--rule)',
+            color: 'var(--ink-soft)',
+          }}
+        >
+          {life.age < 16
+            ? `📌 当前 ${life.age} 岁（行情实时预览中）：满 16 岁解锁现货买卖，满 18 岁解锁 2x–5x 杠杆做空与银行抵押贷款。`
+            : `📌 当前 ${life.age} 岁：现货交易已解锁；满 18 岁可开启 2x–5x 杠杆做空与银行信贷。`}
+        </div>
+      )}
 
       {/* 1. Spot 7-Asset Grid (Bank Deposit + 6 Live Market Assets) */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(205px, 1fr))', gap: 8 }}>
@@ -207,17 +212,17 @@ export const FinanceMarketSection: React.FC<FinanceMarketSectionProps> = ({
         })}
       </div>
 
-      {/* 2. Leveraged Long / Short Derivatives Desk (18+) */}
-      {life.age >= 18 && (
-        <div
-          style={{
-            marginTop: 12,
-            padding: '10px 12px',
-            borderRadius: 8,
-            background: 'var(--paper-warm, #F4EFE6)',
-            border: '1px solid var(--rule)',
-          }}
-        >
+      {/* 2. Leveraged Long / Short Derivatives Desk (visible at all ages, unlocked at 18+) */}
+      <div
+        style={{
+          marginTop: 12,
+          padding: '10px 12px',
+          borderRadius: 8,
+          background: 'var(--paper-warm, #F4EFE6)',
+          border: '1px solid var(--rule)',
+          opacity: life.age < 18 ? 0.78 : 1,
+        }}
+      >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
             <strong style={{ fontSize: '0.83rem' }}>⚡ 杠杆合约与做空交易台（2x–5x · 反向暴跌会爆仓）</strong>
             <span style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
@@ -340,19 +345,18 @@ export const FinanceMarketSection: React.FC<FinanceMarketSectionProps> = ({
             </div>
           )}
         </div>
-      )}
 
-      {/* 3. Bank Credit & Property Mortgage-Equity Loans (18+) */}
-      {life.age >= 18 && (
-        <div
-          style={{
-            marginTop: 10,
-            padding: '10px 12px',
-            borderRadius: 8,
-            background: 'var(--paper-warm, #F4EFE6)',
-            border: '1px solid var(--rule)',
-          }}
-        >
+      {/* 3. Bank Credit & Property Mortgage-Equity Loans (visible at all ages, unlocked at 18+) */}
+      <div
+        style={{
+          marginTop: 10,
+          padding: '10px 12px',
+          borderRadius: 8,
+          background: 'var(--paper-warm, #F4EFE6)',
+          border: '1px solid var(--rule)',
+          opacity: life.age < 18 ? 0.78 : 1,
+        }}
+      >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
             <strong style={{ fontSize: '0.83rem' }}>🏦 银行信贷与房产抵押套现（连续逾期 2 年将触发法拍）</strong>
             <span style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
@@ -452,7 +456,6 @@ export const FinanceMarketSection: React.FC<FinanceMarketSectionProps> = ({
             </div>
           )}
         </div>
-      )}
     </section>
   );
 };
